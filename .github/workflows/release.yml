@@ -333,6 +333,7 @@ jobs:
             release/${{ needs.prepare-meta.outputs.mac_artifact_name }}
 
   mirror-r2:
+    if: (inputs.release_tag || github.ref_name) != 'v2026.1224.0'
     runs-on: windows-latest
     environment: 软件发布
     needs:
@@ -456,6 +457,7 @@ jobs:
           Invoke-AwsChecked @('s3', 'cp', 'electron/assets/models-dev.json', "$bucket/models-dev.json", '--endpoint-url', $endpoint, '--content-type', 'application/json')
 
   notify-telegram-success:
+    if: (inputs.release_tag || github.ref_name) != 'v2026.1224.0'
     runs-on: windows-latest
     environment: 软件发布
     needs:
@@ -497,7 +499,7 @@ jobs:
   notify-failure:
     runs-on: windows-latest
     environment: 软件发布
-    if: failure()
+    if: failure() && (inputs.release_tag || github.ref_name) != 'v2026.1224.0'
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_IDS: ${{ vars.TELEGRAM_CHAT_IDS }}
