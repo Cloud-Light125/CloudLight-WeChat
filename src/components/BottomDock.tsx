@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Comment, Database, Gear, ArrowDownToLine, Aperture, FaceRobot, LogoMcp, PersonGear, BookOpen, Ghost } from '@gravity-ui/icons'
+import { ChartColumn, Comment, Database, Gear, ArrowDownToLine, Aperture, FaceRobot, LogoMcp, PersonGear, BookOpen, Ghost } from '@gravity-ui/icons'
 import type { IconComponent } from '@/types/icon'
 import MacOSDock, { type DockApp } from '@/components/ui/mac-os-dock'
 import { useThemeStore } from '@/stores/themeStore'
@@ -130,6 +130,7 @@ function BottomDock() {
   // 顺序与侧边栏导航一致（Sidebar.tsx navItems + 底部 ClawLink/设置）
   const allApps: DockApp[] = [
     { id: 'export', name: '导出数据', icon: makeIcon(ArrowDownToLine) },
+    { id: 'analytics', name: '消息分析', icon: makeIcon(ChartColumn) },
     { id: 'chat', name: '聊天查看', icon: makeIcon(Comment) },
     { id: 'moments', name: '朋友圈', icon: makeIcon(Aperture) },
     { id: 'data-management', name: '数据管理', icon: makeIcon(Database) },
@@ -165,6 +166,7 @@ function BottomDock() {
       case 'remote-phone': setRemotePhoneOpen(true); break
       case 'device-connect': setDeviceConnectOpen(true); break
       case 'export': navigate('/export'); break
+      case 'analytics': navigate('/analytics'); break
       case 'data-management': navigate('/data-management'); break
       case 'mcp': navigate('/mcp'); break
       case 'settings': navigate('/settings'); break

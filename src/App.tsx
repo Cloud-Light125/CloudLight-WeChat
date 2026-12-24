@@ -17,6 +17,7 @@ import AgentPage from './pages/agent/AgentPage'
 import PersonasPage from './pages/PersonasPage'
 import DiaryPage from './pages/DiaryPage'
 import ExportPage from './pages/export/ExportPage'
+import AnalyticsPage from './pages/AnalyticsPage'
 import ImageWindow from './pages/ImageWindow'
 import VideoWindow from './pages/VideoWindow'
 import ChatSummaryWindow from './pages/ChatSummaryWindow'
@@ -46,7 +47,7 @@ import { applyWindowChromeToDocument, syncWindowControlsOverlayToDocument } from
 import type { MemoryMigrationStatusInfo } from './types/electron'
 import './App.css'
 
-const MAIN_WINDOW_NAV_ROUTES = new Set(['/agent', '/personas', '/settings', '/pets', '/diary', '/export'])
+const MAIN_WINDOW_NAV_ROUTES = new Set(['/agent', '/personas', '/settings', '/pets', '/diary', '/export', '/analytics', '/annual-report'])
 
 function App() {
   const navigate = useNavigate()
@@ -625,8 +626,8 @@ function App() {
             <Routes>
               <Route path="/" element={<WelcomePage />} />
               <Route path="/home" element={<Navigate to="/export" replace />} />
-              <Route path="/analytics" element={<Navigate to="/export" replace />} />
-              <Route path="/annual-report" element={<Navigate to="/export" replace />} />
+              <Route path="/analytics" element={<AnalyticsPage />} />
+              <Route path="/annual-report" element={<AnalyticsPage annual />} />
               <Route path="/group-analytics-window" element={<Navigate to="/export" replace />} />
               <Route path="/annual-report-window" element={<Navigate to="/export" replace />} />
               <Route path="/data-management" element={<DataManagementPage />} />

@@ -7,7 +7,7 @@
 **一款现代化的微信聊天记录查看与分析工具**
 
 [![License](https://img.shields.io/badge/license-CC--BY--NC--SA--4.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2026.906.4-green.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-2026.1224.0-green.svg)](package.json)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D6.svg)](https://github.com/Cloud-Light125/CloudLight-WeChat/releases)
 [![Electron](https://img.shields.io/badge/Electron-39-47848F.svg?logo=electron)](https://www.electronjs.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB.svg?logo=react)](https://react.dev/)
@@ -28,14 +28,15 @@ CloudLight WeChat 面向需要整理、查看、检索、备份和归档微信�
 
 请从 [CloudLight WeChat Releases](https://github.com/Cloud-Light125/CloudLight-WeChat/releases) 获取安装包。当前版本的预期文件名为：
 
-- Windows：`CloudLight WeChat-2026.906.4-Setup.exe`
-- macOS：`CloudLight WeChat-2026.906.4-Setup.dmg`
+- Windows：`CloudLight WeChat-2026.1224.0-Setup.exe`
+- macOS：`CloudLight WeChat-2026.1224.0-Setup.dmg`
 
 Windows 用户下载 `.exe` 后按安装向导操作；macOS 用户打开 `.dmg` 并将应用拖入 Applications。首次使用时，请按应用内引导选择微信数据位置并完成必要的访问授权。
 
 ## 功能特性
 
 - 浏览会话、联系人和聊天消息，支持按关键词、时间和发送者检索。
+- 在「消息分析」中按年度或日期范围查看本地统计、双人互动和群聊排行，并可导出 JSON 报告。
 - 查看图片、语音、视频、文件、表情和朋友圈等聊天媒体；可选使用本地或在线语音转写。
 - 导出聊天记录、联系人和朋友圈内容，生成适合归档与分享的文件。
 - 本地优先的数据目录与缓存管理，支持旧版本配置和缓存路径兼容迁移。

@@ -777,6 +777,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 聊天
   chat: {
     connect: () => ipcRenderer.invoke('chat:connect'),
+    reportContacts: () => ipcRenderer.invoke('chat:reportContacts'),
+    report: (filter: import('../src/types/messageReport').ReportFilter) => ipcRenderer.invoke('chat:report', filter),
+    cancelReport: () => ipcRenderer.invoke('chat:cancelReport'),
+    onReportProgress: (callback: (percent: number) => void) => {
+      const listener = (_: unknown, percent: number) => callback(percent)
+      ipcRenderer.on('chat:reportProgress', listener)
+      return () => ipcRenderer.removeListener('chat:reportProgress', listener)
+    },
     getSessions: (offset?: number, limit?: number) => ipcRenderer.invoke('chat:getSessions', offset, limit),
     searchSessions: (keyword: string) => ipcRenderer.invoke('chat:searchSessions', keyword),
     getMentionTargets: (offset?: number, limit?: number, keyword?: string) => ipcRenderer.invoke('chat:getMentionTargets', offset, limit, keyword),

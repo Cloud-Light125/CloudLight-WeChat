@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Avatar, Button, Disclosure, ScrollShadow, Separator, Tabs, Tooltip } from '@heroui/react'
 import { Comment, Database, Gear, ChevronLeft, ChevronRight, ArrowDownToLine, Aperture, FaceRobot, Ghost, BookOpen, LogoMcp, PersonGear } from '@gravity-ui/icons'
 import packageJson from '../../package.json'
+import { ChartColumn } from '@gravity-ui/icons'
 import { useAppStore } from '../stores/appStore'
 import { usePluginStore, ensurePluginStoreSubscribed, selectEnabledPlugins } from '../stores/pluginStore'
 import { PluginIcon } from '../features/plugins/PluginIcon'
@@ -107,6 +108,7 @@ function Sidebar({ autoCollapse = false }: { autoCollapse?: boolean }) {
 
   const primaryNavItems: NavItemConfig[] = [
     { key: 'export', label: '导出数据', icon: <ArrowDownToLine width={NAV_ICON_SIZE} height={NAV_ICON_SIZE} />, type: 'route', path: '/export' },
+    { key: 'analytics', label: '消息分析', icon: <ChartColumn width={NAV_ICON_SIZE} height={NAV_ICON_SIZE} />, type: 'route', path: '/analytics' },
     { key: 'chat', label: '聊天查看', icon: <Comment width={NAV_ICON_SIZE} height={NAV_ICON_SIZE} />, type: 'action', onClick: openChatWindow },
     { key: 'moments', label: '朋友圈', icon: <Aperture width={NAV_ICON_SIZE} height={NAV_ICON_SIZE} />, type: 'action', onClick: openMomentsWindow },
     { key: 'data-management', label: '数据管理', icon: <Database width={NAV_ICON_SIZE} height={NAV_ICON_SIZE} />, type: 'route', path: '/data-management' },

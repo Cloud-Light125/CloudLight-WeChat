@@ -1069,6 +1069,10 @@ export interface ElectronAPI {
     onProgress: (callback: (msg: string) => void) => () => void
   }
   chat: {
+    reportContacts: () => Promise<import('./messageReport').ReportContact[]>
+    report: (filter: import('./messageReport').ReportFilter) => Promise<import('./messageReport').MessageReport>
+    cancelReport: () => Promise<boolean>
+    onReportProgress: (callback: (percent: number) => void) => () => void
     connect: () => Promise<{ success: boolean; error?: string }>
     getSessions: (offset?: number, limit?: number) => Promise<{ success: boolean; sessions?: ChatSession[]; hasMore?: boolean; error?: string }>
     searchSessions: (keyword: string) => Promise<{ success: boolean; sessions?: ChatSession[]; error?: string }>

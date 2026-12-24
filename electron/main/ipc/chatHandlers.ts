@@ -2,6 +2,8 @@ import { isAbsolute, join, relative } from 'node:path'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { ipcMain } from 'electron'
 import { chatService } from '../../services/chatService'
+import { analyzeLocal, reportContacts } from '../../services/localAnalytics'
+import type { ReportFilter } from '../../../src/types/messageReport'
 import { pickRandomPrivateIncomingMoment } from '../../services/randomMomentService'
 import { agentRpcHandlers } from '../../services/remote/agentRpcRegistry'
 import type { MainProcessContext } from '../context'
@@ -28,6 +30,35 @@ function imageBufferToDataUrl(buffer: Buffer): string {
  */
 export function registerChatHandlers(ctx: MainProcessContext): void {
   const configService = ctx.getConfigService()
+  const jobs = new Map<number, symbol>()
+  const currentAccount = () => {
+    const account = String(configService?.get('myWxid') || '').trim()
+    if (!account) throw new Error('请先连接微信账号')
+    return account
+  }
+  ipcMain.handle('chat:reportContacts', async () => {
+    const account = currentAccount()
+    const contacts = await reportContacts(account)
+    if (currentAccount() !== account) throw new Error('账号已切换')
+    return contacts
+  })
+  ipcMain.handle('chat:cancelReport', ({ sender }) => jobs.delete(sender.id))
+  ipcMain.handle('chat:report', async ({ sender }, filter: ReportFilter) => {
+    const account = currentAccount()
+    const id = sender.id
+    const job = Symbol()
+    jobs.set(id, job)
+    let previous = -1
+    try {
+      return await analyzeLocal(account, filter, percent => {
+        if (sender.isDestroyed() || jobs.get(id) !== job || currentAccount() !== account) throw new Error('分析已取消')
+        if (percent !== previous) sender.send('chat:reportProgress', percent)
+        previous = percent
+      })
+    } finally {
+      if (jobs.get(id) === job) jobs.delete(id)
+    }
+  })
   if (configService) {
     chatService.setConfigService(configService)
   }
