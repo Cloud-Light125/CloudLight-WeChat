@@ -5,6 +5,20 @@ const path = require('path')
 const target = process.env.CIPHERTALK_BUILD_TARGET
 const isFinalCanaryBuild = process.env.CIPHERTALK_BUILD_WCDB_FINAL_CANARY === '1'
 const base = pkg.build || {}
+const signing = process.env.CLOUDLIGHT_SIGN_TOOL && target === 'win' ? {
+  signtoolOptions: {
+    signingHashAlgorithms: ['sha256'],
+    sign({ path: file }) {
+      const name = base.productName
+      if (![name + '.exe', name + '-' + pkg.version + '-Setup.exe'].includes(path.basename(file))) return
+      for (const action of ['Sign', 'Verify']) {
+        require('node:child_process').execFileSync(process.env.CLOUDLIGHT_PWSH || 'pwsh.exe',
+          ['-NoProfile', '-File', process.env.CLOUDLIGHT_SIGN_TOOL, action, path.resolve(file)],
+          { windowsHide: true, stdio: 'inherit' })
+      }
+    }
+  }
+} : {}
 
 function appendUnique(items = [], extras = []) {
   return [...new Set([...(items || []), ...extras])]
@@ -57,7 +71,7 @@ function getExtraResources(buildTarget) {
         to: 'resources/',
         // *.dll = 顶层 WCDB/wcdb_api/wx_key；wedecrypt/** = 图片解密原生插件(.node)，
         // 之前只写 *.dll 把 wedecrypt 漏掉了，导致发布版图片解密全失败。非当前平台的 .node 由 afterPack 裁剪。
-        filter: ['*.dll', 'wedecrypt/**/*']
+        filter: ['*.dll', 'wedecrypt/**/*', ...require('./setup-whisper-win.cjs').files.map(file => 'whisper/' + file)]
       },
       ...common,
       {
@@ -221,7 +235,7 @@ module.exports = {
   ...base,
   directories,
   publish: null,
-  win: target === 'win' ? { ...(base.win || {}), files: [] } : base.win,
+  win: target === 'win' ? { ...(base.win || {}), ...signing, files: [] } : base.win,
   mac: target === 'mac' ? { ...(base.mac || {}), files: [] } : base.mac,
   files: getFiles(target),
   asarUnpack: getAsarUnpack(target),

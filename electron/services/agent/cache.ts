@@ -93,7 +93,8 @@ function isReasoningEffortSet(effort?: AgentReasoningEffort): effort is AgentRea
   return Boolean(effort)
 }
 
-export function buildReasoningOption(config: { reasoningEffort?: AgentReasoningEffort }): AgentReasoningEffort | undefined {
+export function buildReasoningOption(config: { reasoningEffort?: AgentReasoningEffort }): Exclude<AgentReasoningEffort, 'max'> | undefined {
+  if (config.reasoningEffort === 'max') return 'xhigh'
   return isReasoningEffortSet(config.reasoningEffort) ? config.reasoningEffort : undefined
 }
 

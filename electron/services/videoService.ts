@@ -894,7 +894,7 @@ class VideoService {
               thumbExists: existsSync(thumbPath)
             })
             return {
-              videoUrl: `file:///${videoPath.replace(/\\/g, '/')}`,  // 转换为 file:// 协议
+              videoUrl: `local-video://${encodeURIComponent(videoPath)}`,
               coverUrl: this.fileToDataUrl(coverPath, 'image/jpeg'),
               thumbUrl: this.fileToDataUrl(thumbPath, 'image/jpeg'),
               exists: true,
@@ -933,7 +933,7 @@ class VideoService {
             thumbExists: existsSync(thumbPath)
           })
           return {
-            videoUrl: `file:///${hitPath.replace(/\\/g, '/')}`,
+            videoUrl: `local-video://${encodeURIComponent(hitPath)}`,
             coverUrl: this.fileToDataUrl(coverPath, 'image/jpeg'),
             thumbUrl: this.fileToDataUrl(thumbPath, 'image/jpeg'),
             exists: true,

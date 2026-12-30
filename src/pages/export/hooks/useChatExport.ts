@@ -148,7 +148,7 @@ export function useChatExport(shared: ExportShared) {
         exportFiles: options.exportFiles
       }
 
-      if (options.format === 'chatlab' || options.format === 'chatlab-jsonl' || options.format === 'json' || options.format === 'excel' || options.format === 'html' || options.format === 'sql') {
+      if (options.format !== 'txt') {
         const result = await window.electronAPI.export.exportSessions(
           sessionList,
           shared.exportFolder,

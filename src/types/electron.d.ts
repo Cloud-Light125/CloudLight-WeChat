@@ -1288,6 +1288,8 @@ export interface ElectronAPI {
     saveMediaToDir: (params: { url: string; key?: string | number; outputDir: string; index: number; md5?: string; isAvatar?: boolean; username?: string; isEmoji?: boolean; encryptUrl?: string; aesKey?: string }) => Promise<{ success: boolean; fileName?: string; error?: string }>
   }
   export: {
+    fnosStatus: () => Promise<{ owner: string; origin?: string }>
+    fnosSync: (ids: string[], origin: string, code: string, full: boolean, media: boolean) => Promise<string>
     exportSessions: (sessionIds: string[], outputDir: string, options: ExportOptions) => Promise<{
       success: boolean
       successCount?: number
@@ -1464,6 +1466,7 @@ export interface ElectronAPI {
       exists: boolean
       modelPath?: string
       sizeBytes?: number
+      partialBytes?: number
       error?: string
     }>
     downloadModel: (modelType: string) => Promise<{
@@ -1485,6 +1488,7 @@ export interface ElectronAPI {
       error?: string
     }>
     onDownloadProgress: (callback: (progress: {
+      modelType: string
       downloadedBytes: number
       totalBytes?: number
       percent?: number
@@ -1768,7 +1772,7 @@ export interface ElectronAPI {
   }
 }
 export interface ExportOptions {
-  format: 'chatlab' | 'chatlab-jsonl' | 'json' | 'html' | 'txt' | 'excel' | 'sql'
+  format: 'pdf' | 'docx' | 'sharegpt' | 'alpaca' | 'chatlab' | 'chatlab-jsonl' | 'json' | 'html' | 'txt' | 'excel' | 'sql'
   dateRange?: { start: number; end: number } | null
   exportMedia?: boolean
   exportAvatars?: boolean

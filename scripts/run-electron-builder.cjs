@@ -41,6 +41,8 @@ const result = spawnSync(
   }
 )
 
+if (result.error) throw result.error
+if (result.status !== 0) process.exit(result.status || 1)
 // 构建阶段只要求安装包产物存在；构建不生成版本更新元数据。
 const artifactNames = target === 'mac'
   ? [`release/${pkg.build.productName}-${pkg.version}-Setup.dmg`]

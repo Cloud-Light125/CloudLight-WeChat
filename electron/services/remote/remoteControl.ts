@@ -1,3 +1,4 @@
+import { sameToken } from '../requestGuard'
 /**
  * 手机遥控端总控：网关启停、配对信息、二维码。
  * 启动时（startup.ts）和设置页开关（deviceConnectHandlers）都走这里，避免两份启动逻辑。
@@ -102,7 +103,7 @@ export function verifyPairingPassword(ctx: MainProcessContext, password: string)
 export function listRemoteDevices(ctx: MainProcessContext): Array<Omit<RemoteDevice, 'token'>> {
   const devices = ctx.getConfigService()?.get('remoteDevices') ?? []
   // token 不出主进程，UI 不需要也不该拿到
-  return devices.map(({ token: _token, ...rest }) => rest)
+  return devices.map(({ id, name, pairedAt, lastSeenAt, version }) => ({ id, name, pairedAt, lastSeenAt, version }))
 }
 
 export function revokeRemoteDevice(ctx: MainProcessContext, deviceId: string): Array<Omit<RemoteDevice, 'token'>> {
@@ -120,7 +121,7 @@ function authorizeDevice(ctx: MainProcessContext, input: { token?: string; name?
   const token = String(input.token || '')
 
   if (token) {
-    const index = devices.findIndex((d) => d.token === token)
+    const index = devices.findIndex((d) => sameToken(d.token, token))
     if (index < 0) return { ok: false, reason: 'revoked' }
     // 同时更新名字：手机上改了名要能同步过来，否则列表里永远是首次配对时的旧名
     const incomingName = String(input.name || '').trim().slice(0, 40)
@@ -198,14 +199,14 @@ export async function getRemoteControlInfo(ctx: MainProcessContext): Promise<Rem
     running,
     connected,
     signaling,
-    pairingId,
+    pairingId: locked ? '' : pairingId,
     qrPayload,
     qrImage: qrPayload
       ? await QRCode.toDataURL(qrPayload, { width: 480, margin: 1 }).catch(() => '')
       : '',
     fingerprint: locked ? '' : fingerprint,
     candidateKinds: remoteGatewayService.getCandidateKinds(),
-    lanUrls: running ? remoteGatewayService.getLanUrls() : [],
+    lanUrls: running && !locked ? remoteGatewayService.getLanUrls() : [],
     hasPassword: hasPairingPassword(ctx),
     deviceCount,
     locked,
@@ -263,7 +264,7 @@ export async function startRemoteControl(ctx: MainProcessContext): Promise<{ suc
   const port = Number(configService.get('remoteGatewayPort')) || 5033
   openBridgeWindow(
     `http://127.0.0.1:${port}/bridge`
-    + `?token=${encodeURIComponent(token)}`
+    + `#token=${encodeURIComponent(token)}`
     + `&signaling=${encodeURIComponent(signaling)}`
     + `&room=${encodeURIComponent(pairingId)}`
   )

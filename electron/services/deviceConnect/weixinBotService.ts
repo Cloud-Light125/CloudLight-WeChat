@@ -1,3 +1,4 @@
+import { seal, unseal } from '../privateStorage'
 /**
  * 微信机器人服务 —— 把项目内 Agent 接到微信。
  * 扫码连接（绑定 bot 通道，非登录）→ 长轮询收消息 → 过 Agent → 回发。
@@ -2121,8 +2122,10 @@ class WeixinBotService {
     try {
       const p = this.tokenPath()
       if (!existsSync(p)) return null
-      const data = JSON.parse(readFileSync(p, 'utf-8')) as StoredToken
+      const raw = readFileSync(p, 'utf-8')
+      const data = unseal(raw) as StoredToken
       if (!data.token) return null
+      if (!JSON.parse(raw).encryptedV1) this.saveToken(data)
       return { token: data.token, baseUrl: data.baseUrl || ILINK_BASE_URL, botId: data.botId || '', userId: data.userId || '' }
     } catch {
       return null
@@ -2132,7 +2135,7 @@ class WeixinBotService {
   private saveToken(session: IlinkSession): void {
     try {
       const payload: StoredToken = { ...session, savedAt: new Date().toISOString() }
-      writeFileSync(this.tokenPath(), JSON.stringify(payload, null, 2), 'utf-8')
+      writeFileSync(this.tokenPath(), seal(payload), { encoding: 'utf-8', mode: 0o600 })
     } catch (e) {
       this.logger?.warn('WechatBot', '保存 token 失败', { error: String(e) })
     }

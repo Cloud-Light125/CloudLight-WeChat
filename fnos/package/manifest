@@ -1,0 +1,11 @@
+appname=cloudlight.wechat
+version=0.6.0
+display_name=CloudLight WeChat
+desc=导入、浏览和检索个人微信聊天归档
+source=thirdparty
+platform=x86
+maintainer=CloudLight
+distributor=CloudLight
+desktop_uidir=ui
+desktop_applaunchname=cloudlight.wechat.Application
+ctl_stop=true

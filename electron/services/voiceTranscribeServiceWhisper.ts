@@ -3,85 +3,95 @@
  * 使用 node-whisper 包装 whisper.cpp
  */
 import { join } from 'path'
-import { existsSync, mkdirSync, createWriteStream, statSync, unlinkSync, writeFileSync, renameSync, type WriteStream } from 'fs'
-import { spawn, ChildProcess } from 'child_process'
-import * as https from 'https'
-import * as http from 'http'
+import { existsSync, mkdirSync, statSync, unlinkSync, writeFileSync, renameSync } from 'fs'
+import { spawn } from 'child_process'
+import { downloadWhisperAsset } from './whisperDownload'
+import { missingWhisperGpuFiles, whisperGpuDir } from './whisperGpu'
 import { getAppPath, getTempPath, getUserDataPath, isElectronPackaged } from './runtimePaths'
 
 interface ModelConfig {
     name: string
     filename: string
     size: number
+    sha256: string
     sizeLabel: string
     quality: string
 }
 
-type DownloadCancelState = {
-    cancelled: boolean
-    request?: http.ClientRequest
-    writer?: WriteStream
-}
-
 const DOWNLOAD_CANCELLED_MESSAGE = '下载已暂停'
 
-const MODELS: Record<string, ModelConfig> = {
+const MODELS = {
     tiny: {
         name: 'tiny',
         filename: 'ggml-tiny.bin',
-        size: 75_000_000,
+        size: 77691713,
+        sha256: 'be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21',
         sizeLabel: '75 MB',
         quality: '一般'
     },
     base: {
         name: 'base',
         filename: 'ggml-base.bin',
-        size: 145_000_000,
+        size: 147951465,
+        sha256: '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe',
         sizeLabel: '145 MB',
         quality: '良好'
     },
     small: {
         name: 'small',
         filename: 'ggml-small.bin',
-        size: 488_000_000,
+        size: 487601967,
+        sha256: '1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b',
         sizeLabel: '488 MB',
         quality: '优秀'
     },
     medium: {
         name: 'medium',
         filename: 'ggml-medium.bin',
-        size: 1_500_000_000,
+        size: 1533763059,
+        sha256: '6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208',
         sizeLabel: '1.5 GB',
         quality: '很好'
     },
     'large-v3': {
         name: 'large-v3',
         filename: 'ggml-large-v3.bin',
-        size: 3_100_000_000,
+        size: 3095033483,
+        sha256: '64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2',
         sizeLabel: '3.1 GB',
         quality: '极好'
     },
     'large-v3-turbo': {
         name: 'large-v3-turbo',
         filename: 'ggml-large-v3-turbo.bin',
-        size: 1_620_000_000,
+        size: 1624555275,
+        sha256: '1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69',
         sizeLabel: '1.62 GB',
         quality: '极好（推荐）'
     },
     'large-v3-turbo-q5': {
         name: 'large-v3-turbo-q5',
         filename: 'ggml-large-v3-turbo-q5_0.bin',
-        size: 540_000_000,
+        size: 574041195,
+        sha256: '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2',
         sizeLabel: '540 MB',
         quality: '极好（量化版）'
     },
     'large-v3-turbo-q8': {
         name: 'large-v3-turbo-q8',
         filename: 'ggml-large-v3-turbo-q8_0.bin',
-        size: 835_000_000,
+        size: 874188075,
+        sha256: '317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1',
         sizeLabel: '835 MB',
         quality: '极好（高质量量化）'
     }
+} satisfies Record<string, ModelConfig>
+
+export type WhisperModelType = keyof typeof MODELS
+
+export function requireWhisperModel(value: string): WhisperModelType {
+    if (!Object.prototype.hasOwnProperty.call(MODELS, value)) throw new Error('不支持的 Whisper 模型')
+    return value as WhisperModelType
 }
 
 type WavBufferInput = Buffer | ArrayBuffer | ArrayBufferView
@@ -102,8 +112,9 @@ export class VoiceTranscribeServiceWhisper {
     private modelsDir: string
     private whisperExe: string
     private whisperDir: string
+    private readonly bundledDir: string
     private useGPU: boolean = false
-    private downloadCancels = new Map<string, DownloadCancelState>()
+    private downloadCancels = new Map<string, AbortController>()
 
     constructor() {
         this.modelsDir = join(getUserDataPath(), 'whisper-models')
@@ -117,6 +128,7 @@ export class VoiceTranscribeServiceWhisper {
             resourcesPath = join(getAppPath(), 'resources', 'whisper')
         }
         
+        this.bundledDir = resourcesPath
         const cliExe = join(resourcesPath, 'whisper-cli.exe')
         const mainExe = join(resourcesPath, 'main.exe')
         
@@ -132,17 +144,12 @@ export class VoiceTranscribeServiceWhisper {
      * 设置 GPU 组件目录（从用户配置的缓存目录）
      */
     setGPUComponentsDir(cachePath: string) {
-        const gpuDir = join(cachePath, 'whisper-gpu')
-        if (!existsSync(gpuDir)) {
-            mkdirSync(gpuDir, { recursive: true })
-        }
-        
-        // 检查用户缓存目录是否有完整的 GPU 组件
-        const gpuExe = join(gpuDir, 'whisper-cli.exe')
-        if (existsSync(gpuExe)) {
-            this.whisperExe = gpuExe
-            this.whisperDir = gpuDir
-        }
+        const gpuDir = cachePath ? whisperGpuDir(cachePath) : ''
+        const missing = gpuDir ? missingWhisperGpuFiles(gpuDir) : ['whisper-cli.exe']
+        this.whisperDir = missing.length ? this.bundledDir : gpuDir
+        const cli = join(this.whisperDir, 'whisper-cli.exe')
+        this.whisperExe = existsSync(cli) ? cli : join(this.whisperDir, 'main.exe')
+        return missing
     }
 
     /**
@@ -163,9 +170,9 @@ export class VoiceTranscribeServiceWhisper {
             }
 
             // 检测 NVIDIA GPU
-            const { execSync } = require('child_process')
+            const execFile = (await import('node:util')).promisify((await import('node:child_process')).execFile)
             try {
-                const output = execSync('nvidia-smi --query-gpu=name --format=csv,noheader', {
+                const { stdout: output } = await execFile('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader'], {
                     encoding: 'utf-8',
                     timeout: 3000,
                     windowsHide: true
@@ -199,7 +206,7 @@ export class VoiceTranscribeServiceWhisper {
             // 检查是否有 CPU DLL
             const cpuDll = join(this.whisperDir, 'ggml-cpu.dll')
             
-            if (existsSync(cpuDll)) {
+            if (existsSync(cpuDll) || existsSync(join(this.whisperDir, 'ggml-cpu-x64.dll'))) {
                 this.useGPU = false
                 return {
                     available: false,
@@ -230,15 +237,19 @@ export class VoiceTranscribeServiceWhisper {
         exists: boolean
         modelPath?: string
         sizeBytes?: number
+        partialBytes?: number
+        error?: string
     }> {
         const config = MODELS[modelType]
         const modelPath = join(this.modelsDir, config.filename)
 
-        if (!existsSync(modelPath)) {
-            return { exists: false }
+        const stats = statSync(modelPath, { throwIfNoEntry: false })
+        const partial = statSync(modelPath + '.tmp', { throwIfNoEntry: false })
+        const partialBytes = partial?.isFile() && partial.size <= config.size ? partial.size : 0
+        if (!stats) return { exists: false, partialBytes }
+        if (!stats.isFile() || stats.size !== config.size) {
+            return { exists: false, sizeBytes: stats.size, partialBytes, error: '模型大小异常，请重新下载' }
         }
-
-        const stats = statSync(modelPath)
         return {
             exists: true,
             modelPath,
@@ -254,6 +265,8 @@ export class VoiceTranscribeServiceWhisper {
             const config = MODELS[modelType]
             const modelPath = join(this.modelsDir, config.filename)
 
+            if (this.downloadCancels.has(String(modelType))) return { success: false, error: '请先暂停下载' }
+            if (existsSync(modelPath + '.tmp')) unlinkSync(modelPath + '.tmp')
             if (existsSync(modelPath)) {
                 unlinkSync(modelPath)
             }
@@ -279,11 +292,14 @@ export class VoiceTranscribeServiceWhisper {
         if (!existsSync(modelPath)) {
             return { success: false, error: '模型文件不存在，请先下载模型' }
         }
+        if (statSync(modelPath).size !== config.size) {
+            return { success: false, error: '模型大小异常，请重新下载' }
+        }
 
         if (!existsSync(this.whisperExe)) {
             return { 
                 success: false, 
-                error: `Whisper 可执行文件不存在: ${this.whisperExe}\n请运行: node scripts/setup-whisper-gpu.js` 
+                error: `Whisper 可执行文件不存在: ${this.whisperExe}\n请重新安装完整版客户端，或在开发目录运行 node scripts/setup-whisper-win.cjs`
             }
         }
 
@@ -334,9 +350,10 @@ export class VoiceTranscribeServiceWhisper {
                 }
             } else {
                 console.error('[Whisper] 识别失败:', result.error)
-                // 模型文件损坏（多为旧版下载中断/续传错位残留）：下载函数开头 existsSync 会把已存在的
-                // .bin 当成"已下载"短路，不会自动重下，所以这里给出可操作提示，引导用户清除后重下。
-                const corrupt = /unknown tensor|failed to initialize whisper|invalid model|not a valid/i.test(result.error || '')
+                const corrupt = /unknown tensor|invalid model|not a valid/i.test(result.error || '')
+                if (/out of memory|failed to allocate|cudaMalloc failed/i.test(result.error || '')) {
+                    return { success: false, error: '内存或显存不足，请关闭 GPU 加速或改用较小的模型。' }
+                }
                 return {
                     success: false,
                     error: corrupt
@@ -449,7 +466,7 @@ export class VoiceTranscribeServiceWhisper {
             return { success: false, error: '该 Whisper 模型正在下载' }
         }
 
-        const cancelState: DownloadCancelState = { cancelled: false }
+        const cancelState = new AbortController()
         this.downloadCancels.set(String(modelType), cancelState)
 
         try {
@@ -459,17 +476,17 @@ export class VoiceTranscribeServiceWhisper {
             // 使用 ModelScope iceCream2025 仓库（已验证可用）
             const url = `https://modelscope.cn/models/iceCream2025/whisper.cpp/resolve/master/${config.filename}`
 
-            await this.downloadFile(url, modelPath, (downloaded, total) => {
-                const percent = total ? (downloaded / total) * 100 : undefined
-                onProgress?.({
-                    downloadedBytes: downloaded,
-                    totalBytes: config.size,
-                    percent
-                })
-            }, cancelState)
+            const partial = modelPath + '.tmp'
+            await downloadWhisperAsset({ url, size: config.size, sha256: config.sha256 }, partial, cancelState.signal,
+                (downloadedBytes, totalBytes) => onProgress?.({
+                    downloadedBytes, totalBytes, percent: Math.min(99, downloadedBytes / totalBytes * 100)
+                }))
+            cancelState.signal.throwIfAborted()
+            renameSync(partial, modelPath)
+            onProgress?.({ downloadedBytes: config.size, totalBytes: config.size, percent: 100 })
             return { success: true }
         } catch (error) {
-            if (cancelState.cancelled) {
+            if (cancelState.signal.aborted) {
                 return { success: false, error: DOWNLOAD_CANCELLED_MESSAGE }
             }
             console.error('[Whisper] 下载失败:', error)
@@ -485,167 +502,12 @@ export class VoiceTranscribeServiceWhisper {
             return { success: true, cancelled: false, error: '没有正在下载的 Whisper 模型' }
         }
 
-        cancelState.cancelled = true
-        try { cancelState.request?.destroy(new Error(DOWNLOAD_CANCELLED_MESSAGE)) } catch { }
-        try { cancelState.writer?.destroy(new Error(DOWNLOAD_CANCELLED_MESSAGE)) } catch { }
+        cancelState.abort()
         return { success: true, cancelled: true }
     }
 
-    /**
-     * 下载文件（支持重定向和超时重试）
-     */
-    private downloadFile(
-        url: string,
-        targetPath: string,
-        onProgress?: (downloaded: number, total?: number) => void,
-        cancelState?: DownloadCancelState,
-        remainingRedirects = 5,
-        timeout = 30000 // 30秒超时
-    ): Promise<void> {
-        return new Promise((resolve, reject) => {
-            if (cancelState?.cancelled) {
-                reject(new Error(DOWNLOAD_CANCELLED_MESSAGE))
-                return
-            }
-
-            if (existsSync(targetPath)) {
-                const downloaded = statSync(targetPath).size
-                onProgress?.(downloaded, downloaded)
-                resolve()
-                return
-            }
-
-            const protocol = url.startsWith('https') ? https : http
-            const tempPath = `${targetPath}.tmp`
-            let downloadedBytes = existsSync(tempPath) ? statSync(tempPath).size : 0
-
-            const request = protocol.get(url, {
-                headers: {
-                    'User-Agent': 'Mozilla/5.0',
-                    ...(downloadedBytes > 0 ? { Range: `bytes=${downloadedBytes}-` } : {})
-                },
-                timeout
-            }, (response) => {
-                if (cancelState?.cancelled) {
-                    response.destroy(new Error(DOWNLOAD_CANCELLED_MESSAGE))
-                    reject(new Error(DOWNLOAD_CANCELLED_MESSAGE))
-                    return
-                }
-
-                // 处理重定向
-                if ([301, 302, 303, 307, 308].includes(response.statusCode || 0) && response.headers.location) {
-                    if (remainingRedirects <= 0) {
-                        reject(new Error('重定向次数过多'))
-                        return
-                    }
-
-                    this.downloadFile(response.headers.location, targetPath, onProgress, cancelState, remainingRedirects - 1, timeout)
-                        .then(resolve)
-                        .catch(reject)
-                    return
-                }
-
-                const isResumeResponse = response.statusCode === 206
-
-                // 断点续传健壮性：本地已有残片(.tmp)时，服务器响应必须是"从 downloadedBytes 处继续"。
-                // 只要对不上——忽略 Range 直接回 200、206 的区间起点跟本地字节数不一致、或返回 416 等——
-                // 都不能在旧残片后追加，否则会拼出"大小看着对、内容却错位"的损坏模型，whisper 加载时报
-                // unknown tensor / failed to initialize（正是用户反馈的现象）。这些情况一律删残片从头重下。
-                if (downloadedBytes > 0) {
-                    const rangeStart = isResumeResponse
-                        ? Number(String(response.headers['content-range'] || '').match(/bytes\s+(\d+)-/i)?.[1] ?? -1)
-                        : -1
-                    const canResume = isResumeResponse && rangeStart === downloadedBytes
-                    if (!canResume) {
-                        response.destroy()
-                        try { unlinkSync(tempPath) } catch { }
-                        // 从头重下（无 Range → 服务器回 200 全量），不减 redirect 预算（这是重下不是重定向）
-                        this.downloadFile(url, targetPath, onProgress, cancelState, remainingRedirects, timeout)
-                            .then(resolve)
-                            .catch(reject)
-                        return
-                    }
-                }
-
-                if (response.statusCode !== 200 && response.statusCode !== 206) {
-                    reject(new Error(`下载失败: HTTP ${response.statusCode}`))
-                    return
-                }
-
-                const contentLength = Number(response.headers['content-length'] || 0) || 0
-                const rangeTotal = isResumeResponse
-                    ? Number(String(response.headers['content-range'] || '').match(/\/(\d+)$/)?.[1] || 0)
-                    : 0
-                const totalBytes = rangeTotal || (contentLength ? downloadedBytes + contentLength : undefined)
-
-                const writer = createWriteStream(tempPath, { flags: downloadedBytes > 0 ? 'a' : 'w' })
-                if (cancelState) {
-                    cancelState.request = request
-                    cancelState.writer = writer
-                }
-
-                response.on('data', (chunk) => {
-                    if (cancelState?.cancelled) {
-                        response.destroy(new Error(DOWNLOAD_CANCELLED_MESSAGE))
-                        writer.destroy(new Error(DOWNLOAD_CANCELLED_MESSAGE))
-                        return
-                    }
-                    downloadedBytes += chunk.length
-                    onProgress?.(downloadedBytes, totalBytes)
-                })
-
-                response.on('error', (error) => {
-                    reject(cancelState?.cancelled ? new Error(DOWNLOAD_CANCELLED_MESSAGE) : error)
-                })
-                writer.on('error', (error) => {
-                    reject(cancelState?.cancelled ? new Error(DOWNLOAD_CANCELLED_MESSAGE) : error)
-                })
-                writer.on('finish', () => {
-                    // fd 完全关闭后再改名：Windows 上文件句柄未释放时 renameSync 会失败。
-                    writer.close(() => {
-                        if (cancelState?.cancelled) {
-                            reject(new Error(DOWNLOAD_CANCELLED_MESSAGE))
-                            return
-                        }
-                        try {
-                            // 完整性校验：最终大小必须等于服务器声明的总大小，否则判为损坏，删掉让用户重下，
-                            // 绝不把半截/错位文件改名成正式模型（否则 whisper 加载报 unknown tensor）。
-                            const finalSize = existsSync(tempPath) ? statSync(tempPath).size : 0
-                            if (totalBytes && finalSize !== totalBytes) {
-                                try { unlinkSync(tempPath) } catch { }
-                                reject(new Error(`下载不完整（${finalSize}/${totalBytes} 字节），请重新下载`))
-                                return
-                            }
-                            renameSync(tempPath, targetPath)
-                            resolve()
-                        } catch (error) {
-                            // rename/stat 抛错绝不能冒泡出 WriteStream 事件回调——那会成为主进程未捕获异常，
-                            // 直接弹「A JavaScript error occurred in the main process」崩溃框（正是用户反馈的现象）。
-                            try { unlinkSync(tempPath) } catch { }
-                            reject(error instanceof Error ? error : new Error(String(error)))
-                        }
-                    })
-                })
-
-                response.pipe(writer)
-            })
-
-            request.on('error', (error) => {
-                reject(cancelState?.cancelled ? new Error(DOWNLOAD_CANCELLED_MESSAGE) : error)
-            })
-            request.on('timeout', () => {
-                request.destroy()
-                reject(new Error('下载超时'))
-            })
-            if (cancelState) cancelState.request = request
-        })
-    }
-
-    /**
-     * 清理资源
-     */
     dispose() {
-        // 无需特殊清理
+        for (const controller of this.downloadCancels.values()) controller.abort()
     }
 }
 

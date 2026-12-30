@@ -1,0 +1,2 @@
+#!/bin/bash
+exec bash "${TRIM_APPDEST:?}/configure.sh"

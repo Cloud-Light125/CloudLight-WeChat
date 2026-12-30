@@ -309,7 +309,7 @@ const apiRegistry: Record<string, { permission: PluginPermission | null; handler
       const sessionId = String(args.sessionId || '')
       const localId = Number(args.localId)
       if (!sessionId || !Number.isFinite(localId)) throw new Error('sessionId 与 localId 必填')
-      const message = await chatService.getMessageByLocalId(sessionId, localId)
+      const { message } = await chatService.getMessageByLocalId(sessionId, localId)
       return message ? toPluginMessage(message) : null
     },
   },
@@ -409,7 +409,7 @@ const apiRegistry: Record<string, { permission: PluginPermission | null; handler
       const sessionId = String(args.sessionId || '')
       const localId = Number(args.localId)
       if (!sessionId || !Number.isFinite(localId)) throw new Error('sessionId 与 localId 必填')
-      const message = await chatService.getMessageByLocalId(sessionId, localId)
+      const { message } = await chatService.getMessageByLocalId(sessionId, localId)
       if (!message) throw new Error('消息不存在')
       if (message.emojiLocalPath && fs.existsSync(message.emojiLocalPath)) {
         return { url: issueMediaUrl(plugin.manifest.id, message.emojiLocalPath) }

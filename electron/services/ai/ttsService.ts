@@ -32,6 +32,8 @@ export type TtsProviderId = 'xiaomi' | 'volcengine' | 'aliyun-qwen' | 'stepfun'
 export type TtsProtocol = 'xiaomi-mimo-tts' | 'volcengine-bidirectional' | 'aliyun-qwen-realtime' | 'stepfun-speech'
 
 export interface TtsProviderConfig {
+  realtimeAppId?: string
+  realtimeAccessKey?: string
   protocol: TtsProtocol
   apiKey: string
   baseURL: string

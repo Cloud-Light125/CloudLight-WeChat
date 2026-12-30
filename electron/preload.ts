@@ -867,6 +867,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // 导出
   export: {
+    fnosStatus: () => ipcRenderer.invoke('fnos:status'),
+    fnosSync: (ids: string[], origin: string, code: string, full: boolean, media: boolean) =>
+      ipcRenderer.invoke('fnos:sync', ids, origin, code, full, media),
     exportSessions: (sessionIds: string[], outputDir: string, options: any) =>
       ipcRenderer.invoke('export:exportSessions', sessionIds, outputDir, options),
     exportSession: (sessionId: string, outputPath: string, options: any) =>
@@ -937,9 +940,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     clearModel: (modelType: string) => ipcRenderer.invoke('stt-whisper:clear-model', modelType),
     transcribe: (wavData: Buffer | ArrayBuffer | Uint8Array, options: { modelType?: string; language?: string }) =>
       ipcRenderer.invoke('stt-whisper:transcribe', wavData, options),
-    onDownloadProgress: (callback: (progress: { downloadedBytes: number; totalBytes?: number; percent?: number }) => void) => {
-      ipcRenderer.on('stt-whisper:download-progress', (_, progress) => callback(progress))
-      return () => ipcRenderer.removeAllListeners('stt-whisper:download-progress')
+    onDownloadProgress: (callback: (progress: { modelType: string; downloadedBytes: number; totalBytes?: number; percent?: number }) => void) => {
+      const listener = (_: Electron.IpcRendererEvent, progress: Parameters<typeof callback>[0]) => callback(progress)
+      ipcRenderer.on('stt-whisper:download-progress', listener)
+      return () => ipcRenderer.removeListener('stt-whisper:download-progress', listener)
     },
     downloadGPUComponents: () => ipcRenderer.invoke('stt-whisper:download-gpu-components'),
     cancelDownloadGPUComponents: () => ipcRenderer.invoke('stt-whisper:cancel-download-gpu-components'),

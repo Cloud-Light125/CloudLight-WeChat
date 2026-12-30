@@ -1,4 +1,6 @@
-import { spawn, execSync } from 'child_process'
+import { spawn, execSync, execFile } from 'child_process'
+import { promisify } from 'node:util'
+const runFile = promisify(execFile)
 import { join } from 'path'
 import { app } from 'electron'
 import { existsSync, readdirSync, statSync } from 'fs'
@@ -83,7 +85,7 @@ export class WxKeyService {
   /**
    * 获取微信安装路径 (仅微信4.x Weixin.exe)
    */
-  getWeChatPath(): string | null {
+  async getWeChatPath(): Promise<string | null> {
     // 从注册表查找
     try {
       // 查找 Uninstall 注册表
@@ -95,7 +97,7 @@ export class WxKeyService {
 
       for (const regPath of regPaths) {
         try {
-          const result = execSync(`reg query "${regPath}" /s /f "WeChat" 2>nul`, { encoding: 'utf8', windowsHide: true })
+          const { stdout: result } = await runFile('reg.exe', ['query', regPath, '/s', '/f', 'WeChat'], { encoding: 'utf8', windowsHide: true })
           const match = result.match(/InstallLocation\s+REG_SZ\s+(.+)/i)
           if (match) {
             const installPath = match[1].trim()
@@ -119,7 +121,7 @@ export class WxKeyService {
 
       for (const key of tencentKeys) {
         try {
-          const result = execSync(`reg query "${key}" /v InstallPath 2>nul`, { encoding: 'utf8', windowsHide: true })
+          const { stdout: result } = await runFile('reg.exe', ['query', key, '/v', 'InstallPath'], { encoding: 'utf8', windowsHide: true })
           const match = result.match(/InstallPath\s+REG_SZ\s+(.+)/i)
           if (match) {
             const installPath = match[1].trim()
@@ -157,7 +159,7 @@ export class WxKeyService {
    * 启动微信
    */
   async launchWeChat(customPath?: string): Promise<boolean> {
-    const wechatPath = customPath || this.getWeChatPath()
+    const wechatPath = customPath || await this.getWeChatPath()
     if (!wechatPath) {
       return false
     }

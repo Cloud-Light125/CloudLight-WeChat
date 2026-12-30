@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CloudLight WeChat · 飞牛归档</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script>
+<body>
+<form id="login" hidden>
+  <b>CloudLight WeChat</b><h1 id="heading">登录聊天归档</h1>
+  <label id="setup">安装时填写的初始化码<input name="token" type="password" autocomplete="off"></label>
+  <label>管理员密码<input name="password" type="password" maxlength="256" required autocomplete="current-password"></label>
+  <button>进入归档</button><p role="alert" id="error"></p>
+</form>
+<main hidden>
+  <aside><header><b>CloudLight WeChat</b><button class="quiet" id="exit">退出</button></header>
+    <button id="upload">＋ 导入聊天记录</button><input hidden type="file" multiple id="files" accept=".json,.jsonl">
+    <small>ChatLab JSON / JSONL · 每份 ≤ 16 MiB、5 万条</small>
+    <div class="actions"><button class="quiet" id="devices">同步设备</button><button id="tools" disabled>会话工具</button></div>
+    <output></output><select aria-label="微信账号"></select><nav></nav>
+  </aside>
+  <section><header><h2>聊天归档</h2><small id="count"></small></header>
+    <form id="search" hidden><input type="search" maxlength="200" placeholder="搜索本会话的消息或发送人" aria-label="关键词"><button>搜索</button></form>
+    <div id="feed"><div class="empty"><h2>导入第一份会话</h2>在桌面版导出 ChatLab 文件，再选择「导入聊天记录」。</div></div>
+    <button id="more" hidden>加载更早的消息</button>
+  </section>
+</main>
+<dialog aria-labelledby="deviceTitle">
+  <header><h2 id="deviceTitle">同步设备</h2><button class="quiet" id="close">关闭</button></header>
+  <p>在桌面版「导出 → 飞牛同步」查看账号 ID。每台设备仅可写入一个账号。</p>
+  <form id="issue">
+    <input name="owner" aria-label="账号 ID" placeholder="微信账号 ID" required maxlength="128">
+    <input name="name" aria-label="设备名" placeholder="设备名，例如家中电脑" required maxlength="128">
+    <button>生成配对码</button>
+  </form>
+  <p id="code" role="status"></p><div id="paired"></div>
+</dialog>
+<dialog id="panel" aria-labelledby="title">
+  <header><h2 id="title">会话工具</h2><button class="quiet" id="done">关闭</button></header>
+  <p id="scope"></p>
+  <div class="tabs">
+    <button data-tab="report">统计</button><button data-tab="find">跨会话搜索</button>
+    <button data-tab="model">AI 助手</button><button data-tab="bot">iLink</button><button data-tab="bridge">MCP</button>
+  </div>
+  <div id="report"></div>
+  <div id="find" hidden>
+    <form id="lookup"><input placeholder="搜索本账号全部会话" aria-label="全部会话关键词" maxlength="200" required><button>查找</button></form>
+    <div id="results"></div>
+  </div>
+  <div id="model" hidden>
+    <details><summary>配置兼容 OpenAI 的模型接口</summary>
+      <form id="config">
+        <input name="endpoint" required type="url" placeholder="https://主机/v1/chat/completions" aria-label="模型接口">
+        <input name="model" required placeholder="模型名称" aria-label="模型名称">
+        <input name="key" type="password" autocomplete="off" placeholder="API Key（留空会清除原密钥）" aria-label="模型密钥">
+        <button>保存模型</button>
+      </form>
+      <button id="clearModel" class="quiet">删除配置</button>
+    </details>
+    <p id="provider"></p>
+    <p>经确认后，模型将收到问题、本会话统计和最多 40 条消息摘录。提问时助手先提取关键词，再检索原文。</p>
+    <textarea id="question" rows="3" maxlength="800" placeholder="询问本会话的安排、决定或待办" aria-label="提问"></textarea>
+    <div class="actions"><button id="ask">提问</button><button id="summary">近期摘要</button></div>
+    <p id="answer"></p>
+  </div>
+  <div id="bot" hidden>
+    <p>扫码后请核对微信身份。授权后该用户可通过机器人发送「搜索 关键词」或「统计」，查询本会话。回复会经微信发送。</p>
+    <p id="botState"></p><img hidden id="qr" alt="微信 iLink 绑定二维码">
+    <div class="actions"><button id="connect">生成二维码</button><button id="grant" hidden>确认授权</button>
+    <button class="quiet" id="disconnect">取消或解除绑定</button></div>
+  </div>
+  <div id="bridge" hidden>
+    <p>Streamable HTTP · 只读查询本会话的消息和统计。新令牌会替换旧授权，请仅通过 HTTPS 连接可信客户端。</p>
+    <code id="endpoint"></code><p id="scopeMcp"></p>
+    <div class="actions"><button id="issueMcp">签发令牌</button><button class="quiet" id="revokeMcp">撤销</button></div>
+    <code id="secret"></code>
+  </div>
+  <p role="alert" id="feedback"></p>
+</dialog></body></html>

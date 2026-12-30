@@ -1,4 +1,8 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedHandler'
+import { registerFnosHandlers } from './fnosHandlers'
+import { BrowserWindow, app } from 'electron'
+import path from 'node:path'
+import fs from 'node:fs/promises'
 import { exportProcessService } from '../../services/exportProcessService'
 import type { ExportOptions, MomentsExportOptions } from '../../services/exportService'
 import type { DatabaseExportContext } from '../../services/databaseExportService'
@@ -30,8 +34,35 @@ function readDatabaseExportContext(ctx: MainProcessContext): DatabaseExportConte
 }
 
 export function registerExportHandlers(ctx: MainProcessContext): void {
-  ipcMain.handle('export:exportSessions', async (event, sessionIds: string[], outputDir: string, options: ExportOptions) => {
+  registerFnosHandlers(ctx)
+  handleTrusted('export:exportSessions', async (event, sessionIds: string[], outputDir: string, options: ExportOptions) => {
     const requestId = genRequestId('sessions')
+    if (options.format === 'pdf') {
+      const temp = await fs.mkdtemp(path.join(app.getPath('temp'), 'cloudlight-print-'))
+      try {
+        const result = await exportProcessService.exportSessions(requestId, sessionIds, temp,
+          { format: 'pdf', dateRange: options.dateRange }, p => event.sender.send('export:progress', p))
+        const outputPaths: string[] = []
+        for (const source of result.outputPaths ?? []) {
+          if (path.dirname(source) !== temp || !source.endsWith('.html')) continue
+          const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false, nodeIntegration: false } })
+          try {
+            await win.loadFile(source)
+            const target = path.join(outputDir, path.basename(source, '.html') + '.pdf')
+            await fs.writeFile(target, await win.webContents.printToPDF({ pageSize: 'A4' }), { flag: 'wx' })
+            outputPaths.push(target)
+          } catch (error) {
+            result.error = String(error)
+          } finally {
+            win.destroy()
+          }
+        }
+        return { success: outputPaths.length > 0, outputPaths, error: result.error,
+          successCount: outputPaths.length, failCount: sessionIds.length - outputPaths.length }
+      } finally {
+        await fs.rm(temp, { recursive: true, force: true })
+      }
+    }
     return exportProcessService.exportSessions(
       requestId,
       sessionIds,
@@ -41,7 +72,7 @@ export function registerExportHandlers(ctx: MainProcessContext): void {
     )
   })
 
-  ipcMain.handle('export:exportSession', async (event, sessionId: string, outputPath: string, options: ExportOptions) => {
+  handleTrusted('export:exportSession', async (event, sessionId: string, outputPath: string, options: ExportOptions) => {
     const requestId = genRequestId('session')
     return exportProcessService.exportSession(
       requestId,
@@ -52,7 +83,7 @@ export function registerExportHandlers(ctx: MainProcessContext): void {
     )
   })
 
-  ipcMain.handle('export:exportContacts', async (event, outputDir: string, options: any) => {
+  handleTrusted('export:exportContacts', async (event, outputDir: string, options: any) => {
     const requestId = genRequestId('contacts')
     return exportProcessService.exportContacts(
       requestId,
@@ -62,7 +93,7 @@ export function registerExportHandlers(ctx: MainProcessContext): void {
     )
   })
 
-  ipcMain.handle('export:exportMoments', async (event, outputDir: string, options: MomentsExportOptions) => {
+  handleTrusted('export:exportMoments', async (event, outputDir: string, options: MomentsExportOptions) => {
     const requestId = genRequestId('moments')
     return exportProcessService.exportMoments(
       requestId,
@@ -73,12 +104,12 @@ export function registerExportHandlers(ctx: MainProcessContext): void {
   })
 
   // 数据库导出（解密落地）
-  ipcMain.handle('export:scanDatabases', async () => {
+  handleTrusted('export:scanDatabases', async () => {
     const context = readDatabaseExportContext(ctx)
     return exportProcessService.scanDatabases(context)
   })
 
-  ipcMain.handle('export:exportDatabases', async (event, selectedPaths: string[], outputDir: string) => {
+  handleTrusted('export:exportDatabases', async (event, selectedPaths: string[], outputDir: string) => {
     const requestId = genRequestId('databases')
     const context = readDatabaseExportContext(ctx)
     return exportProcessService.exportDatabases(

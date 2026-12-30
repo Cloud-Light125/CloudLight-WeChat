@@ -11,6 +11,7 @@ import FormatPicker from './FormatPicker'
 import OptionCardGroup from './OptionCardGroup'
 import ExportPathSelect from './ExportPathSelect'
 import ExportActionButton from './ExportActionButton'
+import FnosSync from './FnosSync'
 
 interface ChatExportPanelProps {
   chat: ReturnType<typeof useChatExport>
@@ -157,6 +158,7 @@ export default function ChatExportPanel({ chat, shared }: ChatExportPanelProps) 
               <Typography type="body-sm" weight="semibold">导出位置</Typography>
               <ExportPathSelect exportFolder={shared.exportFolder} onSelect={shared.selectExportFolder} />
             </section>
+            <FnosSync selected={selectedSessions} disabled={shared.isExporting} />
           </div>
         </ScrollShadow>
 

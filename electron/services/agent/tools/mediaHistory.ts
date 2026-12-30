@@ -153,6 +153,7 @@ function decodeMediaId(value: string): MediaIdPayload | null {
     }
 
     // 兼容旧版没有 source 字段的聊天 mediaId。
+    if (!('sessionId' in parsed) || !('localId' in parsed)) return null
     const sessionId = optionalString(parsed.sessionId)
     const localId = Number(parsed.localId)
     const createTime = Number(parsed.createTime || 0)
@@ -549,7 +550,7 @@ export const searchMedia = tool({
       const names = await resolveSenders(
         picked.flatMap((item) => [item.row.sessionId, item.row.senderUsername || ''])
       )
-      const hits = []
+      const hits: Array<{ mediaId: string; [field: string]: unknown }> = []
       for (const item of picked) {
         const localPath = includeLocalPaths ? await resolveRowToFile(item.row) : null
         hits.push({

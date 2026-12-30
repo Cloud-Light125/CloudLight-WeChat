@@ -64,6 +64,10 @@ Thumbs.db
 
 # Docs
 Docs
+!/docs/
+/docs/*
+!/docs/archive.md
+!/docs/fnos-design.md
 语音转文字接口文档
 
 # WeFolw
@@ -102,3 +106,6 @@ release-verify/
 plugin-workspace/
 MomentsBridge/
 CipherTalk-Tauri-Lite/
+
+# 飞牛 FPK 打包产物
+fnos/dist/

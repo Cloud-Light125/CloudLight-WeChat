@@ -1,3 +1,4 @@
+import { readJson, sameToken, BodyTooLarge } from '../requestGuard'
 import * as http from 'http'
 import type { Socket } from 'net'
 import { McpToolError } from './result'
@@ -116,23 +117,6 @@ class McpProxyService {
     this.logger?.info('McpProxy', '内部 MCP 代理已停止')
   }
 
-  private async readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
-    const chunks: Buffer[] = []
-    for await (const chunk of req) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-    }
-
-    if (chunks.length === 0) {
-      return {}
-    }
-
-    const raw = Buffer.concat(chunks).toString('utf8').trim()
-    if (!raw) return {}
-
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
-  }
-
   private createRequestId(): string {
     return `mcp_proxy_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
   }
@@ -151,11 +135,11 @@ class McpProxyService {
   }
 
   private isAuthorized(req: http.IncomingMessage): boolean {
-    if (!this.settings.token) return true
+    if (!this.settings.token) return false
 
     const authHeader = String(req.headers.authorization || '')
     if (!authHeader.startsWith('Bearer ')) return false
-    return authHeader.slice('Bearer '.length).trim() === this.settings.token
+    return sameToken(this.settings.token, authHeader.slice(7).trim())
   }
 
   private async handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
@@ -227,7 +211,7 @@ class McpProxyService {
     }
 
     try {
-      const body = method === 'POST' ? await this.readJson(req) : {}
+      const body = method === 'POST' ? await readJson(req) : {}
       const args = body.args && typeof body.args === 'object' ? body.args as Record<string, unknown> : {}
       if (isStreamRequest) {
         await this.handleStreamRequest(toolName, args, requestId, res)
@@ -258,7 +242,7 @@ class McpProxyService {
         error: payload
       })
 
-      this.sendJson(res, payload.code === 'BAD_REQUEST' ? 400 : 503, {
+      this.sendJson(res, error instanceof BodyTooLarge ? 413 : payload.code === 'BAD_REQUEST' ? 400 : 503, {
         success: false,
         error: payload,
         meta: { requestId, ts: Date.now() }

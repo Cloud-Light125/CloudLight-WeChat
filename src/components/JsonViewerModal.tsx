@@ -9,15 +9,15 @@ interface JsonViewerModalProps {
 }
 
 // 简单的 JSON 语法高亮
-function highlightJson(obj: any): string {
-  const json = JSON.stringify(obj, null, 2)
-  
-  return json
-    .replace(/(".*?"):/g, '<span class="json-key">$1</span>:')
-    .replace(/: (".*?")/g, ': <span class="json-string">$1</span>')
-    .replace(/: (true|false)/g, ': <span class="json-boolean">$1</span>')
-    .replace(/: (null)/g, ': <span class="json-null">$1</span>')
-    .replace(/: (-?\d+\.?\d*)/g, ': <span class="json-number">$1</span>')
+function highlightJson(obj: unknown) {
+  const json = JSON.stringify(obj, null, 2) ?? 'null'
+  return json.split(/("(?:\\.|[^"\\])*"|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/g)
+    .map((part, i, parts) => {
+      if (i % 2 === 0) return part
+      const type = part.startsWith('"') ? (parts[i + 1]?.startsWith(':') ? 'key' : 'string')
+        : part === 'null' ? 'null' : /true|false/.test(part) ? 'boolean' : 'number'
+      return <span key={i} className={'json-' + type}>{part}</span>
+    })
 }
 
 export function JsonViewerModal({ data, title = '原始数据', onClose }: JsonViewerModalProps) {
@@ -59,7 +59,7 @@ export function JsonViewerModal({ data, title = '原始数据', onClose }: JsonV
           </div>
         </div>
         <div className="json-viewer-content">
-          <pre dangerouslySetInnerHTML={{ __html: highlightedJson }} />
+          <pre>{highlightedJson}</pre>
         </div>
       </div>
     </div>

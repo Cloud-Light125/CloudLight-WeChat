@@ -156,6 +156,7 @@ export function decodeMediaId(value: string): MediaIdPayload | null {
       }
     }
 
+    if (!('sessionId' in parsed) || !('localId' in parsed)) return null
     const sessionId = optionalString(parsed.sessionId)
     const localId = Number(parsed.localId)
     const createTime = Number(parsed.createTime || 0)

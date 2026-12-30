@@ -94,10 +94,10 @@ class SttRuntimeService {
   private async checkReady(sttMode: SttMode): Promise<{ ready: boolean; error?: string }> {
     if (sttMode === 'gpu') {
       const whisperModelType = this.configService.get('whisperModelType') || 'small'
-      const status = await voiceTranscribeServiceWhisper.getModelStatus(whisperModelType as any)
+      const status = await voiceTranscribeServiceWhisper.getModelStatus(whisperModelType)
       return status.exists
         ? { ready: true }
-        : { ready: false, error: `Whisper ${whisperModelType} 模型未下载，请先在设置页下载模型` }
+        : { ready: false, error: status.error || `Whisper ${whisperModelType} 模型未下载，请先在设置页下载模型` }
     }
 
     if (sttMode === 'online') {
@@ -140,7 +140,11 @@ class SttRuntimeService {
     try {
       if (sttMode === 'gpu') {
         const whisperModelType = this.configService.get('whisperModelType') || 'small'
-        result = await voiceTranscribeServiceWhisper.transcribeWavBuffer(wavData, whisperModelType as any, 'auto')
+        if (process.platform === 'win32') {
+          const cache = this.configService.get('useWhisperGpu') ? this.configService.get('cachePath') : ''
+          voiceTranscribeServiceWhisper.setGPUComponentsDir(cache)
+        }
+        result = await voiceTranscribeServiceWhisper.transcribeWavBuffer(wavData, whisperModelType, 'auto')
       } else if (sttMode === 'online') {
         result = await voiceTranscribeServiceOnline.transcribeWavBuffer(wavData, options.onPartial)
       } else {

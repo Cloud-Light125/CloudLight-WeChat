@@ -1,0 +1,13 @@
+*
+!Dockerfile
+!server.mjs
+!archive.mjs
+!devices.mjs
+!media.mjs
+!ilink.mjs
+!analysis.mjs
+!vault.mjs
+!mcp.mjs
+!vendor.cjs
+!web/
+!web/**

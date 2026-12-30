@@ -1,4 +1,6 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedHandler'
+import { localPath, externalUrl, within, mediaExtension } from '../localAccess'
+import type { WebContents } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import { pathToFileURL } from 'url'
@@ -25,20 +27,47 @@ function clearPreviousHomeBackgrounds(dir: string, keepPath: string): void {
   }
 }
 
+const grants = new WeakMap<WebContents, Map<string, boolean>>()
+
+function grant(sender: WebContents, file: string, save = false) {
+  if (!grants.has(sender)) {
+    sender.once('did-navigate', () => grants.delete(sender))
+  }
+  const files = grants.get(sender) ?? new Map<string, boolean>()
+  files.set(localPath(file, save), save)
+  grants.set(sender, files)
+}
+
+function authorized(sender: WebContents, file: string, write = false) {
+  const resolved = localPath(file, write)
+  const permission = grants.get(sender)?.get(resolved)
+  if (permission === true || (!write && permission === false)) {
+    if (write) grants.get(sender)?.delete(resolved)
+    return resolved
+  }
+  if (!write && within(resolved, localPath(getUserDataPath())) && mediaExtension.test(path.extname(resolved))) return resolved
+  throw new Error('请先在文件对话框选择该路径')
+}
+
 export function registerSystemHandlers(): void {
-  ipcMain.handle('dialog:openFile', async (_, options) => {
+  handleTrusted('dialog:openFile', async ({ sender }, options) => {
     const { dialog } = await import('electron')
-    return dialog.showOpenDialog(options)
+    const result = await dialog.showOpenDialog(options)
+    for (const file of result.filePaths) grant(sender, file)
+    return result
   })
 
-  ipcMain.handle('dialog:saveFile', async (_, options) => {
+  handleTrusted('dialog:saveFile', async ({ sender }, options) => {
     const { dialog } = await import('electron')
-    return dialog.showSaveDialog(options)
+    const result = await dialog.showSaveDialog(options)
+    if (!result.canceled && result.filePath) grant(sender, result.filePath, true)
+    return result
   })
 
-  ipcMain.handle('file:delete', async (_, filePath: string) => {
+  handleTrusted('file:delete', async ({ sender }, filePath: string) => {
     try {
       const fs = await import('fs')
+      filePath = authorized(sender, filePath, true)
       if (fs.existsSync(filePath)) {
         fs.unlinkSync(filePath)
         return { success: true }
@@ -49,9 +78,11 @@ export function registerSystemHandlers(): void {
     }
   })
 
-  ipcMain.handle('file:copy', async (_, sourcePath: string, destPath: string) => {
+  handleTrusted('file:copy', async ({ sender }, sourcePath: string, destPath: string) => {
     try {
       const fs = await import('fs')
+      sourcePath = authorized(sender, sourcePath)
+      destPath = authorized(sender, destPath, true)
       if (!fs.existsSync(sourcePath)) {
         return { success: false, error: '源文件不存在' }
       }
@@ -62,9 +93,9 @@ export function registerSystemHandlers(): void {
     }
   })
 
-  ipcMain.handle('file:importHomeBackground', async (_, sourcePath: string) => {
+  handleTrusted('file:importHomeBackground', async ({ sender }, sourcePath: string) => {
     try {
-      const source = String(sourcePath || '').trim()
+      const source = authorized(sender, sourcePath)
       if (!source) {
         return { success: false, error: '未选择文件' }
       }
@@ -102,29 +133,38 @@ export function registerSystemHandlers(): void {
     }
   })
 
-  ipcMain.handle('file:writeBase64', async (_, filePath: string, base64Data: string) => {
+  handleTrusted('file:writeBase64', async ({ sender }, filePath: string, base64Data: string) => {
     try {
       const fs = await import('fs')
-      fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'))
+      fs.writeFileSync(authorized(sender, filePath, true), Buffer.from(base64Data, 'base64'))
       return { success: true }
     } catch (error: any) {
       return { success: false, error: error.message }
     }
   })
 
-  ipcMain.handle('shell:openPath', async (_, path: string) => {
+  handleTrusted('shell:openPath', async ({ sender }, path: string) => {
     const { shell } = await import('electron')
-    return shell.openPath(path)
+    const target = localPath(path)
+    if (!within(target, localPath(getUserDataPath())) && !grants.get(sender)?.has(target)) {
+      const { dialog } = await import('electron')
+      const answer = await dialog.showMessageBox({ message: '打开本地文件或目录？', detail: target, buttons: ['取消', '打开'], defaultId: 0, cancelId: 0 })
+      if (answer.response !== 1) return '已取消'
+    }
+    if (!fs.statSync(target).isDirectory() && !/\.(pdf|txt|csv|docx|xlsx|png|jpe?g|gif|mp4|webp|mp3|wav)$/i.test(target)) {
+      return '请在文件管理器中打开此类型的文件'
+    }
+    return shell.openPath(target)
   })
 
-  ipcMain.handle('shell:openExternal', async (_, url: string) => {
+  handleTrusted('shell:openExternal', async ({ sender }, url: string) => {
     const { shell } = await import('electron')
-    return shell.openExternal(url)
+    return shell.openExternal(externalUrl(url))
   })
 
-  ipcMain.handle('shell:showItemInFolder', async (_, fullPath: string) => {
+  handleTrusted('shell:showItemInFolder', async ({ sender }, fullPath: string) => {
     const { shell } = await import('electron')
-    const targetPath = String(fullPath || '').trim()
+    const targetPath = localPath(fullPath)
     if (!targetPath) {
       throw new Error('路径为空')
     }

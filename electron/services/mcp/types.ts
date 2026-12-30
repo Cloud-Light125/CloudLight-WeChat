@@ -10,6 +10,7 @@ export const MCP_TOOL_NAMES = [
   'search_messages',
   'search_memory',
   'transcribe_voice_message',
+  'transcribe_audio_file',
   'get_session_context'
 ] as const
 

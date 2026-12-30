@@ -134,7 +134,7 @@ function SttTab({ active, showMessage }: SttTabProps) {
 
   const [whisperGpuInfo, setWhisperGpuInfo] = useState<{ available: boolean; provider: string; info: string } | null>(null)
   const [whisperModelType, setWhisperModelType] = useState<WhisperModelType>('small')
-  const [whisperModelStatus, setWhisperModelStatus] = useState<{ exists: boolean; modelPath?: string; sizeBytes?: number } | null>(null)
+  const [whisperModelStatus, setWhisperModelStatus] = useState<{ exists: boolean; modelPath?: string; sizeBytes?: number; partialBytes?: number; error?: string } | null>(null)
   const [isLoadingWhisperStatus, setIsLoadingWhisperStatus] = useState(false)
   const [isDownloadingWhisperModel, setIsDownloadingWhisperModel] = useState(false)
   const [whisperDownloadProgress, setWhisperDownloadProgress] = useState(0)
@@ -365,7 +365,7 @@ function SttTab({ active, showMessage }: SttTabProps) {
     setWhisperDownloadProgress(0)
 
     const unsubscribe = window.electronAPI.sttWhisper.onDownloadProgress((progress) => {
-      if (progress.percent) {
+      if (progress.modelType === whisperModelType && progress.percent !== undefined) {
         setWhisperDownloadProgress(progress.percent)
       }
     })
@@ -374,7 +374,6 @@ function SttTab({ active, showMessage }: SttTabProps) {
       const result = await window.electronAPI.sttWhisper.downloadModel(whisperModelType)
       if (result.success) {
         showMessage('Whisper 模型下载完成！', true)
-        await loadWhisperStatus()
       } else if (result.error === DOWNLOAD_PAUSED_MESSAGE) {
         showMessage('Whisper 模型下载已暂停，可再次点击下载继续', true)
       } else {
@@ -385,6 +384,7 @@ function SttTab({ active, showMessage }: SttTabProps) {
     } finally {
       unsubscribe()
       setIsDownloadingWhisperModel(false)
+      await loadWhisperStatus()
     }
   }
 
@@ -558,7 +558,7 @@ function SttTab({ active, showMessage }: SttTabProps) {
   )
 
   const renderModelStatus = (
-    status: { exists: boolean; sizeBytes?: number } | null,
+    status: { exists: boolean; sizeBytes?: number; partialBytes?: number; error?: string } | null,
     isLoading: boolean,
     readyLabel = '模型已就绪'
   ) => {
@@ -588,7 +588,8 @@ function SttTab({ active, showMessage }: SttTabProps) {
       <Alert status={status.exists ? 'success' : 'warning'}>
         <Alert.Indicator />
         <Alert.Content>
-          <Alert.Title>{status.exists ? readyLabel : '模型未下载'}</Alert.Title>
+          <Alert.Title>{status.exists ? readyLabel : status.error || (status.partialBytes ? '模型下载未完成' : '模型未下载')}</Alert.Title>
+          {!!status.partialBytes && <Alert.Description>已保存 {formatFileSize(status.partialBytes)}，可继续下载。</Alert.Description>}
           {status.exists && status.sizeBytes && (
             <Alert.Description>模型大小：{formatFileSize(status.sizeBytes)}</Alert.Description>
           )}
@@ -705,7 +706,7 @@ function SttTab({ active, showMessage }: SttTabProps) {
               <Card.Title>Whisper GPU 模型</Card.Title>
               <Card.Description>使用 Whisper.cpp 进行 GPU 加速识别，适合较大的转写任务。</Card.Description>
             </div>
-            {whisperModelStatus && renderStatusChip(whisperModelStatus.exists)}
+            {whisperModelStatus && renderStatusChip(whisperModelStatus.exists, '已就绪', whisperModelStatus.partialBytes ? '未完成' : '未就绪')}
           </Card.Header>
           <Card.Content className="space-y-5">
             <RadioGroup
@@ -746,7 +747,7 @@ function SttTab({ active, showMessage }: SttTabProps) {
           <Card.Footer className="flex flex-wrap gap-2">
             {!whisperModelStatus?.exists && (
               <Button type="button" variant="primary" onPress={() => void handleDownloadWhisperModel()} isDisabled={isDownloadingWhisperModel}>
-                <ArrowDownToLine width={16} height={16} /> {isDownloadingWhisperModel ? '下载中...' : '下载模型'}
+                <ArrowDownToLine width={16} height={16} /> {isDownloadingWhisperModel ? '下载中...' : whisperModelStatus?.partialBytes ? '继续下载' : '下载模型'}
               </Button>
             )}
             {whisperModelStatus?.exists && (

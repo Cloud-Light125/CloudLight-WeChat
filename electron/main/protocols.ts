@@ -1,3 +1,6 @@
+import path from 'node:path'
+import { getUserDataPath } from '../services/runtimePaths'
+import { localPath, within, mediaExtension } from './localAccess'
 import { net, protocol } from 'electron'
 import { pathToFileURL } from 'url'
 import { pluginManagerService } from '../services/pluginManagerService'
@@ -7,20 +10,18 @@ import { resolveMediaToken } from '../services/pluginMediaService'
  * 本地媒体协议处理。
  * privileged scheme 仍在 main.ts 的 app ready 前注册；这里仅负责 ready 后绑定 handler。
  */
-export function registerLocalProtocols(): void {
-  protocol.handle('local-video', (request) => {
-    // Windows 路径会包含反斜杠，转为 file URL 可识别的正斜杠格式。
-    let filePath = decodeURIComponent(request.url.replace('local-video://', ''))
-    filePath = filePath.replace(/\\/g, '/')
-    console.log('[Protocol] 加载视频:', filePath)
-    return net.fetch(`file:///${filePath}`)
-  })
-
-  protocol.handle('local-image', (request) => {
-    let filePath = decodeURIComponent(request.url.replace('local-image://', ''))
-    filePath = filePath.replace(/\\/g, '/')
-    return net.fetch(`file:///${filePath}`)
-  })
+export function registerLocalProtocols(roots: () => (string | undefined)[]): void {
+  for (const scheme of ['local-image', 'local-video']) {
+    protocol.handle(scheme, async request => {
+      try {
+        const file = localPath(decodeURIComponent(request.url.slice(scheme.length + 3)))
+        if (mediaExtension.test(path.extname(file)) && [getUserDataPath(), ...roots()].some(root => {
+          try { return root && within(file, localPath(root)) } catch { return false }
+        })) return await net.fetch(pathToFileURL(file).href)
+      } catch { /* Do not disclose local paths. */ }
+      return new Response('Not Found', { status: 404 })
+    })
+  }
 }
 
 /**

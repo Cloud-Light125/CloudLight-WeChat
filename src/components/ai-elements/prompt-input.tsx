@@ -1528,7 +1528,8 @@ export const PromptInputSpeechButton = ({
 
     setStatusLabel("正在下载语音模型...");
     const removeProgress = electronAPI.sttWhisper.onDownloadProgress(
-      (progress: { percent?: number }) => {
+      (progress: { percent?: number; modelType: string }) => {
+        if (progress.modelType !== modelType) return;
         if (typeof progress.percent === "number") {
           setStatusLabel(`正在下载语音模型 ${progress.percent.toFixed(1)}%`);
         }

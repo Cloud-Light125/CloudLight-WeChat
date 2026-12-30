@@ -66,7 +66,7 @@ interface VolcengineMessage {
 }
 
 const VOLCENGINE_TTS_ENDPOINT = 'wss://openspeech.bytedance.com/api/v3/tts/bidirection'
-const VOLCENGINE_AUDIO_FORMAT: VolcengineTtsOptions['audioFormat'] = 'mp3'
+const VOLCENGINE_AUDIO_FORMAT: NonNullable<VolcengineTtsOptions['audioFormat']> = 'mp3'
 const VOLCENGINE_SAMPLE_RATE = 24000
 const VOLCENGINE_TIMEOUT_ERROR = '火山引擎 TTS 请求超时'
 

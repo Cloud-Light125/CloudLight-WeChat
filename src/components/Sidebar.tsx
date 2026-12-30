@@ -1,6 +1,6 @@
-﻿import { useEffect, useState, type ReactElement, type CSSProperties, type Key } from 'react'
+﻿import { useEffect, useState, type ReactElement, type CSSProperties } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Avatar, Button, Disclosure, ScrollShadow, Separator, Tabs, Tooltip } from '@heroui/react'
+import { Avatar, Button, Disclosure, ScrollShadow, Separator, Tooltip } from '@heroui/react'
 import { Comment, Database, Gear, ChevronLeft, ChevronRight, ArrowDownToLine, Aperture, FaceRobot, Ghost, BookOpen, LogoMcp, PersonGear } from '@gravity-ui/icons'
 import packageJson from '../../package.json'
 import { ChartColumn } from '@gravity-ui/icons'
@@ -128,20 +128,6 @@ function Sidebar({ autoCollapse = false }: { autoCollapse?: boolean }) {
     }
   }
 
- const topLevelNavItems = [...primaryNavItems, ...pluginNavItems]
- const activeNavKey = topLevelNavItems.find(item => item.type === 'route' && isActive(item.path))?.key
-
- const handleNavSelectionChange = (key: Key) => {
-   const item = topLevelNavItems.find(navItem => navItem.key === String(key))
-   if (!item) return
-
-   if (item.type === 'route') {
-     navigate(item.path)
-   } else {
-     item.onClick()
-   }
- }
-
   const handleNavItemPress = (item: NavItemConfig) => {
     if (item.type === 'route') navigate(item.path)
     else item.onClick()
@@ -181,59 +167,22 @@ function Sidebar({ autoCollapse = false }: { autoCollapse?: boolean }) {
     )
   }
 
-  const renderNavTab = (item: NavItemConfig) => {
+  // Route groups can have no active item. Tabs auto-select their first item on mount.
+  const renderNavGroup = (items: NavItemConfig[], ariaLabel: string) => {
+    if (!items.length) return null
     return (
-      <Tabs.Tab
-        key={item.key}
-        id={item.key}
-        className={cn(
-          'rounded-full text-foreground transition-colors',
-          collapsed ? 'h-12! w-12! min-w-12! justify-center p-0' : 'h-12! w-full justify-start gap-2 px-3'
-        )}
-      >
-        {collapsed ? (
-          <>
-            <Tooltip delay={0}>
-              <Tooltip.Trigger aria-label={item.label}>
-                <span className="flex w-6 shrink-0 items-center justify-center">{item.icon}</span>
-              </Tooltip.Trigger>
-              <Tooltip.Content placement="right">{item.label}</Tooltip.Content>
-            </Tooltip>
-            <span className="sr-only">{item.label}</span>
-          </>
-        ) : (
-          <>
-            <span className="flex w-6 shrink-0 items-center justify-center">{item.icon}</span>
-            <span className="truncate text-base font-semibold">{item.label}</span>
-          </>
-        )}
-        <Tabs.Indicator />
-      </Tabs.Tab>
-    )
-  }
-
-  const renderNavTabs = (items: NavItemConfig[], ariaLabel: string) => {
-    if (items.length === 0) return null
-    const selectedKey = activeNavKey && items.some(item => item.key === activeNavKey) ? activeNavKey : undefined
-    return (
-      <Tabs
-        className={cn(collapsed ? 'w-fit' : 'w-full')}
-        orientation="vertical"
-        selectedKey={selectedKey}
-        onSelectionChange={handleNavSelectionChange}
-      >
-        <Tabs.ListContainer>
-          <Tabs.List
-            aria-label={ariaLabel}
-            className={cn(
-              'bg-transparent p-0',
-              collapsed ? 'w-fit items-center gap-1' : 'w-full gap-1'
-            )}
-          >
-            {items.map(renderNavTab)}
-          </Tabs.List>
-        </Tabs.ListContainer>
-      </Tabs>
+      <div role="group" aria-label={ariaLabel} className="flex flex-col gap-1">
+        {items.map(item => (
+          <div key={item.key}>
+            {renderNavButton({
+              label: item.label,
+              icon: item.icon,
+              active: item.type === 'route' && isActive(item.path),
+              onPress: () => handleNavItemPress(item),
+            })}
+          </div>
+        ))}
+      </div>
     )
   }
 
@@ -325,7 +274,7 @@ function Sidebar({ autoCollapse = false }: { autoCollapse?: boolean }) {
       {/* 主导航 */}
       <ScrollShadow hideScrollBar className="min-h-0 flex-1 px-3 pt-0.5" size={32}>
         <nav className={cn('space-y-1', collapsed && 'flex flex-col items-center')}>
-          {renderNavTabs(primaryNavItems, '主导航')}
+          {renderNavGroup(primaryNavItems, '主导航')}
 
           {collapsed ? (
             renderNavButton({
@@ -370,7 +319,7 @@ function Sidebar({ autoCollapse = false }: { autoCollapse?: boolean }) {
             </Disclosure>
           )}
 
-          {renderNavTabs(pluginNavItems, '插件导航')}
+          {renderNavGroup(pluginNavItems, '插件导航')}
         </nav>
       </ScrollShadow>
 

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedHandler'
 import { systemAuthService } from '../../services/systemAuthService'
 import type { MainProcessContext } from '../context'
 
@@ -7,11 +7,11 @@ import type { MainProcessContext } from '../context'
  * 仅转发 systemAuth:* 到系统认证服务，保持 channel 和返回结构不变。
  */
 export function registerAuthHandlers(ctx: MainProcessContext): void {
-  ipcMain.handle('systemAuth:getStatus', async () => {
+  handleTrusted('systemAuth:getStatus', async () => {
     return systemAuthService.getStatus()
   })
 
-  ipcMain.handle('systemAuth:verify', async (_, reason?: string) => {
+  handleTrusted('systemAuth:verify', async (_, reason?: string) => {
     return systemAuthService.verify(reason)
   })
 

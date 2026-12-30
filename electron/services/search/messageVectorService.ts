@@ -598,7 +598,7 @@ class MessageVectorService {
           })
           continue
         }
-        let embeddingInput = { data: buffer, mediaType }
+        let embeddingInput: { data: Buffer; mediaType: string } = { data: buffer, mediaType }
         try {
           const normalized = await normalizeImageForEmbedding(buffer, mediaType)
           embeddingInput = { data: normalized.data, mediaType: normalized.mediaType }

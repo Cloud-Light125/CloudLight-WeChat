@@ -363,11 +363,14 @@ export class PluginManagerService extends EventEmitter {
     }
 
     const entries = zip.getEntries().filter((entry) => !entry.isDirectory)
+    if (entries.length > 10000 || entries.reduce((sum, e) => sum + e.header.size, 0) > 256 * 1024 * 1024) {
+      return { success: false, error: '插件包解压后超过 256 MiB 或文件过多' }
+    }
     if (entries.length === 0) return { success: false, error: '插件包为空' }
 
     for (const entry of entries) {
       const name = entry.entryName.replace(/\\/g, '/')
-      if (path.isAbsolute(name) || name.split('/').includes('..')) {
+      if (name.includes(':') || path.isAbsolute(name) || name.split('/').some(part => !part || /[. ]$/.test(part))) {
         return { success: false, error: `插件包含非法路径:${entry.entryName}` }
       }
     }
@@ -404,7 +407,8 @@ export class PluginManagerService extends EventEmitter {
     for (const entry of entries) {
       const rel = entry.entryName.replace(/\\/g, '/').slice(prefix.length)
       if (!rel) continue
-      const dest = path.join(targetDir, rel)
+      const dest = path.resolve(targetDir, rel)
+      if (!dest.startsWith(path.resolve(targetDir) + path.sep)) throw new Error('插件路径越界')
       fs.mkdirSync(path.dirname(dest), { recursive: true })
       fs.writeFileSync(dest, entry.getData())
     }
@@ -441,11 +445,17 @@ export class PluginManagerService extends EventEmitter {
     const plugin = this.plugins.get(pluginId)
     if (!plugin || !plugin.enabled || plugin.error) return null
 
-    const cleaned = decodeURIComponent(urlPath).replace(/\\/g, '/').replace(/^\/+/, '')
-    const base = path.resolve(plugin.dir)
-    const resolved = path.resolve(base, cleaned)
-    if (resolved !== base && !resolved.startsWith(base + path.sep)) return null
-    return resolved
+    try {
+      const cleaned = decodeURIComponent(urlPath).replace(/\\/g, '/').replace(/^\/+/, '')
+      if (cleaned.includes(':')) return null
+      const base = fs.realpathSync(plugin.dir)
+      const candidate = path.resolve(base, cleaned)
+      if (!candidate.startsWith(base + path.sep)) return null
+      const resolved = fs.realpathSync(candidate)
+      return resolved.startsWith(base + path.sep) && fs.statSync(resolved).isFile() ? resolved : null
+    } catch {
+      return null
+    }
   }
 
   /** 插件视图的加载 URL；开发者模式下有 devServer 的本地插件直接走 dev server（HMR） */

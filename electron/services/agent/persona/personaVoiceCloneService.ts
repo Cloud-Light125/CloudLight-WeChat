@@ -84,7 +84,7 @@ interface AliyunQwenCloneResult {
 
 interface VolcengineVoiceCloneLogContext {
   logger?: PersonaVoiceCloneLogger | null
-  operation: 'clone' | 'status'
+  operation: 'clone' | 'status' | 'realtime-clone' | 'realtime-status'
   sessionId?: string
   displayName?: string
   speakerId?: string

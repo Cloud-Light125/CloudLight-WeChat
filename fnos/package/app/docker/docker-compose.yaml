@@ -1,0 +1,23 @@
+services:
+  archive:
+    image: cloudlight-wechat:0.6.0
+    pull_policy: never
+    container_name: cloudlight-wechat-fnos
+    restart: unless-stopped
+    user: "${TRIM_UID}:${TRIM_GID}"
+    ports:
+      - "18089:8080"
+    volumes:
+      - "${TRIM_PKGVAR}/data:/data"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "8m"
+        max-file: "3"

@@ -510,8 +510,7 @@ export async function runAgent(
       stopWhen: [],
       providerOptions: buildProviderOptions(input, prepared.promptCacheKey),
       toolApproval: buildAgentToolApproval(input, input.mcpTools?.map((item) => item.name) ?? []),
-      // @ts-expect-error AI SDK beta 的 ToolLoopAgentSettings 类型漏了此字段；settings 会原样透传给
-      // streamText（tool-loop-agent.ts prepareCall），运行时生效。SDK 补上类型后此行会报错，届时删掉本注释
+      // @ts-expect-error SDK beta 类型尚未声明审批签名密钥
       experimental_toolApprovalSecret: TOOL_APPROVAL_SECRET,
       timeout: { totalMs: AGENT_TOTAL_TIMEOUT_MS },
       telemetry: { functionId: 'agent-run' },

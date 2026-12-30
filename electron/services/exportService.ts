@@ -1,3 +1,4 @@
+import { printable, trainingData, wordDocument } from './transcript'
 import * as fs from 'fs'
 import * as path from 'path'
 import * as https from 'https'
@@ -28,6 +29,7 @@ export interface ChatLabMeta {
   name: string
   platform: string
   type: 'group' | 'private'
+  sessionId?: string
   groupId?: string
   groupAvatar?: string
   ownerId?: string
@@ -120,9 +122,10 @@ const MESSAGE_TYPE_MAP: Record<number, number> = {
 }
 
 export interface ExportOptions {
-  format: 'chatlab' | 'chatlab-jsonl' | 'json' | 'html' | 'txt' | 'excel' | 'sql'
+  format: 'pdf' | 'docx' | 'sharegpt' | 'alpaca' | 'chatlab' | 'chatlab-jsonl' | 'json' | 'html' | 'txt' | 'excel' | 'sql'
   dateRange?: { start: number; end: number } | null
   exportMedia?: boolean
+  fnosMedia?: boolean
   exportAvatars?: boolean
   exportImages?: boolean
   exportVideos?: boolean
@@ -898,6 +901,12 @@ class ExportService {
 
       // 构建 ChatLab 格式消息
       const chatLabMessages: ChatLabMessage[] = []
+      const attachments = new Map<string, string>()
+      if (options.fnosMedia && allMessages.length <= 50000) {
+        await this.exportMediaFiles(sessionId, 'session', path.dirname(outputPath), {
+          ...options, exportImages: true, exportVideos: true, exportVoices: true, exportFiles: true
+        }, undefined, attachments)
+      }
 
       let __msgTick = 0
       for (const msg of allMessages) {
@@ -930,6 +939,8 @@ class ExportService {
         }
 
         // 添加可选字段
+        const relative = attachments.get([msg.createTime, msg.localType, msg.localId].join(':'))
+        if (relative) Object.assign(message, { fnosFile: relative })
         if (msg.groupNickname) message.groupNickname = msg.groupNickname
         if (msg.platformMessageId) message.platformMessageId = msg.platformMessageId
         if (msg.replyToMessageId) message.replyToMessageId = msg.replyToMessageId
@@ -1021,6 +1032,7 @@ class ExportService {
         name: sessionInfo.displayName,
         platform: 'wechat',
         type: isGroup ? 'group' : 'private',
+        sessionId,
         ownerId: cleanedMyWxid
       }
       if (isGroup) {
@@ -1051,7 +1063,13 @@ class ExportService {
       })
 
       // 写入文件
-      if (options.format === 'chatlab-jsonl') {
+      if (options.format === 'pdf') {
+        await fs.promises.writeFile(outputPath, printable(chatLabExport))
+      } else if (options.format === 'docx') {
+        await fs.promises.writeFile(outputPath, await wordDocument(chatLabExport))
+      } else if (options.format === 'sharegpt' || options.format === 'alpaca') {
+        await fs.promises.writeFile(outputPath, trainingData(chatLabExport, options.format))
+      } else if (options.format === 'chatlab-jsonl') {
         // JSONL 格式
         const lines: string[] = []
         lines.push(JSON.stringify({
@@ -2387,6 +2405,7 @@ class ExportService {
     let failCount = 0
     const failErrors: string[] = []
     const outputPathSet = new Set<string>()
+    const sessionNames = new Set<string>()
 
     expWatchdogStart()
     try {
@@ -2415,9 +2434,17 @@ class ExportService {
         })
 
         // 生成文件名（清理非法字符，移除末尾的"."以避免Windows无法识别文件夹）
-        const safeName = sessionInfo.displayName.replace(/[<>:"\/\\|?*]/g, '_').replace(/\.+$/, '').trim()
+        const baseName = sessionInfo.displayName.replace(/[<>:"\/\\|?*]/g, '_').trim().replace(/[. ]+$/, '') || '会话'
+        let safeName = baseName
+        for (let suffix = 2; sessionNames.has(safeName.toLowerCase()); suffix++) {
+          safeName = baseName + ' (' + suffix + ')'
+        }
+        sessionNames.add(safeName.toLowerCase())
         let ext = '.json'
-        if (options.format === 'chatlab-jsonl') ext = '.jsonl'
+        if (options.format === 'pdf') ext = '.html'
+        else if (options.format === 'docx') ext = '.docx'
+        else if (options.format === 'sharegpt' || options.format === 'alpaca') ext = '.' + options.format + '.jsonl'
+        else if (options.format === 'chatlab-jsonl') ext = '.jsonl'
         else if (options.format === 'excel') ext = '.xlsx'
         else if (options.format === 'html') ext = '.html'
         else if (options.format === 'sql') ext = '.sql'
@@ -2477,7 +2504,7 @@ class ExportService {
         // 根据格式选择导出方法
         if (options.format === 'json') {
           result = await this.exportSessionToDetailedJson(sessionId, outputPath, exportOpts)
-        } else if (options.format === 'chatlab' || options.format === 'chatlab-jsonl') {
+        } else if (['chatlab', 'chatlab-jsonl', 'sharegpt', 'alpaca', 'docx', 'pdf'].includes(options.format)) {
           result = await this.exportSessionToChatLab(sessionId, outputPath, exportOpts)
         } else if (options.format === 'excel') {
           result = await this.exportSessionToExcel(sessionId, outputPath, exportOpts)
@@ -2766,7 +2793,8 @@ class ExportService {
     safeName: string,
     outputDir: string,
     options: ExportOptions,
-    onProgress?: (fraction: number, detail: string) => void
+    onProgress?: (fraction: number, detail: string) => void,
+    attachments?: Map<string, string>
   ): Promise<{ mediaPathMap: Map<number, string>; voicePathMap: Map<number, string>; filePathMap: Map<number, string> }> {
     // mediaPathMap：图片/视频/表情用 createTime → 相对路径
     // voicePathMap：语音用 localId → 相对路径（避免同时间戳冲突）
@@ -2898,6 +2926,7 @@ class ExportService {
                         imageCount++
                         mediaPathMap.set(createTime, `images/${df}/${fileName}`)
                       }
+                      attachments?.set([createTime, localType, row.local_id].join(':'), `images/${df}/${fileName}`)
                     }
                   }
                 }
@@ -2932,6 +2961,7 @@ class ExportService {
                       videoCount++
                       mediaPathMap.set(createTime, `videos/${df}/${fileName}`)
                     }
+                    attachments?.set([createTime, localType, row.local_id].join(':'), `videos/${df}/${fileName}`)
                   }
                 }
               } catch (e) {
@@ -3029,6 +3059,7 @@ class ExportService {
                     }
                     fileCount++
                     filePathMap.set(localId, `files/${df}/${fileName}`)
+                    attachments?.set([createTime, localType, localId].join(':'), `files/${df}/${fileName}`)
                   }
                 }
               } catch (e) {
@@ -3198,6 +3229,7 @@ class ExportService {
                   // 已存在则跳过
                   if (fs.existsSync(destPath)) {
                     voicePathMap.set(localId, `voices/${df}/${fileName}`)
+                    attachments?.set([createTime, 34, localId].join(':'), `voices/${df}/${fileName}`)
                     if (!mediaPathMap.has(createTime)) {
                       mediaPathMap.set(createTime, `voices/${df}/${fileName}`)
                     }
@@ -3293,6 +3325,7 @@ class ExportService {
                     fs.writeFileSync(destPath, wavData)
                     voiceCount++
                     voicePathMap.set(localId, `voices/${df}/${fileName}`)
+                    attachments?.set([createTime, 34, localId].join(':'), `voices/${df}/${fileName}`)
                     if (!mediaPathMap.has(createTime)) {
                       mediaPathMap.set(createTime, `voices/${df}/${fileName}`)
                     }

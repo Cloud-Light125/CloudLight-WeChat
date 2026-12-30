@@ -87,7 +87,8 @@ export async function sendRelayMessage(message: RelayMessage): Promise<RelayResu
   if (known) request.apnsEnv = known
 
   let response: Response | null = null
-  let data: { success?: boolean; env?: string; error?: string } | null = null
+  type RelayResponse = { success?: boolean; env?: string; error?: string } | null
+  let data: RelayResponse = null
   let lastFailure = ''
   for (const index of [preferredRelay, 1 - preferredRelay]) {
     try {
@@ -97,7 +98,7 @@ export async function sendRelayMessage(message: RelayMessage): Promise<RelayResu
         body: JSON.stringify(request),
         signal: AbortSignal.timeout(15_000),
       })
-      const parsed = await attempt.json().catch(() => null) as typeof data
+      const parsed = await attempt.json().catch(() => null) as RelayResponse
       // CDN 自身故障（525 等）没有合同内的 JSON，换下一个门口；
       // 有 success 字段说明已经到达 Worker，无论成败都不用再试另一边
       if (!parsed || typeof parsed.success !== 'boolean') {

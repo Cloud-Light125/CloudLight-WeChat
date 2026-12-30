@@ -253,7 +253,7 @@ export function registerWxKeyHandlers(ctx: MainProcessContext): void {
       }
 
       // 获取微信路径
-      const wechatPath = customWechatPath || wxKeyService.getWeChatPath()
+      const wechatPath = customWechatPath || await wxKeyService.getWeChatPath()
       if (!wechatPath) {
         ctx.getLogService()?.error('WxKey', '未找到微信安装路径')
         return { success: false, error: '未找到微信安装路径', needManualPath: true }

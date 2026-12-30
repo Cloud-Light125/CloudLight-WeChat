@@ -383,7 +383,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
         devTools: ctx.allowDevTools,
         contextIsolation: true,
         nodeIntegration: false,
-        webSecurity: false
+        webSecurity: true
       }
     })
     hideMacWindowControls(replyTileWindow)
@@ -542,7 +542,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         titleBarStyle: 'hidden',
         titleBarOverlay: {
@@ -623,7 +623,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         backgroundColor: '#00000000'
       })
@@ -804,7 +804,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         titleBarStyle: 'hidden',
         titleBarOverlay: {
@@ -846,7 +846,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         titleBarStyle: 'hidden',
         titleBarOverlay: {
@@ -907,7 +907,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         titleBarStyle: 'hidden',
         titleBarOverlay: {
@@ -967,7 +967,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         titleBarStyle: 'hidden',
         titleBarOverlay: {
@@ -1013,7 +1013,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
             devTools: ctx.allowDevTools,
             contextIsolation: true,
             nodeIntegration: false,
-            webSecurity: false
+            webSecurity: true
           },
           titleBarStyle: 'hidden',
           show: false,
@@ -1062,7 +1062,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         titleBarStyle: 'hidden',
         titleBarOverlay: {
@@ -1102,7 +1102,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         titleBarStyle: 'hidden',
         titleBarOverlay: {
@@ -1150,7 +1150,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         show: false
       })
@@ -1183,7 +1183,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         // ponytail: 不配 titleBarOverlay —— 原生按钮的 hover 高亮色不可定制，
         // Win/Linux 由 ImageWindow 自绘玻璃按钮；mac 仍保留原生红绿灯
@@ -1256,7 +1256,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         },
         titleBarStyle: 'hidden',
         titleBarOverlay: {
@@ -1295,7 +1295,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false,
+          webSecurity: true,
           webviewTag: true
         },
         titleBarStyle: 'hidden',
@@ -1460,7 +1460,7 @@ export function createWindowManager(ctx: MainProcessContext): WindowManager {
           devTools: ctx.allowDevTools,
           contextIsolation: true,
           nodeIntegration: false,
-          webSecurity: false
+          webSecurity: true
         }
       })
 

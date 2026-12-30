@@ -14,7 +14,7 @@ export interface ChatSession {
 }
 
 export interface ExportOptions {
-  format: 'chatlab' | 'chatlab-jsonl' | 'json' | 'html' | 'txt' | 'excel' | 'sql'
+  format: 'pdf' | 'docx' | 'sharegpt' | 'alpaca' | 'chatlab' | 'chatlab-jsonl' | 'json' | 'html' | 'txt' | 'excel' | 'sql'
   startDate: string
   endDate: string
   exportAvatars: boolean

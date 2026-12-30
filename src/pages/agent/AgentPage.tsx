@@ -326,6 +326,7 @@ export default function AgentPage() {
   const handleCodeWorkspaceApprovalPolicyChange = useCallback(async (policy: CodeWorkspaceApprovalPolicy) => {
     const result = await window.electronAPI.agentWorkspace.setApprovalPolicy(policy)
     if (result.success && result.state) {
+      setAgentToolApprovalPolicy(policy)
       setCodeWorkspaceState(result.state)
       setCodeWorkspaceLogs(result.state.recentLogs || [])
       setAgentNotice('')
@@ -336,8 +337,6 @@ export default function AgentPage() {
   // 输入框上只留一个审批策略下拉：AI SDK 工具审批和代码工作区审批风险模型不同，但用户只想调一个开关，
   // 所以改一个值同时写两边配置（各自的风险判定逻辑仍分开，见 toolApproval.ts / codeWorkspaceService.ts）。
   const handleAgentToolApprovalPolicyChange = useCallback((policy: AgentToolApprovalPolicy) => {
-    setAgentToolApprovalPolicy(policy)
-    void window.electronAPI.config.set('agentToolApprovalPolicy', policy)
     void handleCodeWorkspaceApprovalPolicyChange(policy)
   }, [handleCodeWorkspaceApprovalPolicyChange])
   const handleApproveCodeWorkspace = useCallback((requestId: string) => {

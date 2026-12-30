@@ -188,12 +188,12 @@ async function loadServiceConfig(
 ): Promise<Record<string, unknown>> {
   if (service === 'tts') {
     const { getTtsConfig } = await import('../ai/ttsService')
-    const config = getTtsConfig() as Record<string, unknown>
+    const config = { ...getTtsConfig() }
     const requestedProvider = String(ttsProvider || '')
     const provider = TTS_PROVIDERS.some((item) => item.value === requestedProvider)
       ? requestedProvider
       : String(config.activeProvider || 'xiaomi')
-    const providers = (config.providers || {}) as Record<string, Record<string, unknown>>
+    const providers: Record<string, typeof config.providers[keyof typeof config.providers]> = config.providers
     // 表单是平铺的，把当前服务商那份摊上来；写回时 saveTtsConfig 认这种平铺 patch
     return { ...config, ...(providers[provider] || {}), activeProvider: provider }
   }
@@ -435,7 +435,7 @@ export function registerRemoteAiSettingsHandlers(configService: ConfigService): 
       if (typeof input.reasoningEffort === 'string') {
         const all = configService.getAllAIProviderConfigs() || {}
         const next = { ...(all[provider] || {}), reasoningEffort: input.reasoningEffort }
-        configService.set('aiProviders', { ...all, [provider]: next } as never)
+        configService.setAIProviderConfig(provider, next)
       }
       return { success: true, provider, model }
     } catch (e) {

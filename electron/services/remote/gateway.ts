@@ -1,3 +1,4 @@
+import { readJson, sameToken, BodyTooLarge } from '../requestGuard'
 /**
  * 手机遥控端网关（阶段1：局域网 HTTP + SSE）。
  * 把 agentRpcRegistry 里的 agent:* handler 暴露为 JSON-RPC：
@@ -79,7 +80,7 @@ class RemoteGatewayService {
   private startedAt = 0
   private lastError = ''
   private settings: GatewaySettings = {
-    host: '0.0.0.0',
+    host: process.env.CIPHERTALK_REMOTE_LAN === '1' ? '0.0.0.0' : '127.0.0.1',
     port: 5033,
     token: ''
   }
@@ -132,11 +133,12 @@ class RemoteGatewayService {
 
   /** 局域网访问地址（含 token 的测试页 URL，供控制台/未来二维码使用）。 */
   getLanUrls(): string[] {
+    if (this.settings.host === '127.0.0.1') return []
     const urls: string[] = []
     for (const list of Object.values(os.networkInterfaces())) {
       for (const iface of list || []) {
         if (iface.internal || iface.family !== 'IPv4') continue
-        urls.push(`http://${iface.address}:${this.settings.port}/?token=${this.settings.token}`)
+        urls.push(`http://${iface.address}:${this.settings.port}/#token=${this.settings.token}`)
       }
     }
     return urls
@@ -149,7 +151,7 @@ class RemoteGatewayService {
       port: this.settings.port,
       startedAt: this.startedAt,
       tokenConfigured: Boolean(this.settings.token),
-      lanUrls: this.isRunning() ? this.getLanUrls() : [],
+      lanUrls: [],
       lastError: this.lastError
     }
   }
@@ -165,7 +167,7 @@ class RemoteGatewayService {
       const server = http.createServer((req, res) => {
         void this.handleRequest(req, res).catch((e) => {
           try {
-            this.sendJson(res, 500, { success: false, error: String(e) })
+            this.sendJson(res, e instanceof BodyTooLarge ? 413 : 400, { success: false, error: String(e) })
           } catch { /* 响应已发出 */ }
         })
       })
@@ -205,22 +207,10 @@ class RemoteGatewayService {
     this.logger?.info('RemoteGateway', '远程网关已停止')
   }
 
-  private isAuthorized(req: http.IncomingMessage, url: URL): boolean {
+  private isAuthorized(req: http.IncomingMessage): boolean {
     const authHeader = String(req.headers.authorization || '')
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice('Bearer '.length).trim() : ''
-    const candidate = bearer || String(url.searchParams.get('token') || '')
-    return Boolean(candidate) && candidate === this.settings.token
-  }
-
-  private async readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
-    const chunks: Buffer[] = []
-    for await (const chunk of req) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-    }
-    const raw = Buffer.concat(chunks).toString('utf8').trim()
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    return sameToken(this.settings.token, bearer)
   }
 
   private sendJson(res: http.ServerResponse, statusCode: number, payload: unknown): void {
@@ -253,7 +243,7 @@ class RemoteGatewayService {
       return
     }
 
-    if (!this.isAuthorized(req, url)) {
+    if (!this.isAuthorized(req)) {
       this.logger?.warn('RemoteGateway', '远程网关鉴权失败', { pathname: url.pathname })
       this.sendJson(res, 401, { success: false, error: 'Unauthorized' })
       return
@@ -265,14 +255,14 @@ class RemoteGatewayService {
     }
 
     if (method === 'POST' && url.pathname === '/bridge-status') {
-      const body = await this.readJson(req)
+      const body = await readJson(req)
       this.setRemoteConnected(body.connected === true)
       this.sendJson(res, 200, { success: true })
       return
     }
 
     if (method === 'POST' && url.pathname === '/device-auth') {
-      const body = await this.readJson(req)
+      const body = await readJson(req)
       const result = this.deviceAuthorizer
         ? this.deviceAuthorizer({ token: String(body.token || ''), name: String(body.name || ''), version: String(body.version || '') })
         : { ok: false, reason: 'unavailable' }
@@ -284,7 +274,7 @@ class RemoteGatewayService {
     }
 
     if (method === 'POST' && url.pathname === '/bridge-candidates') {
-      const body = await this.readJson(req)
+      const body = await readJson(req)
       this.candidateKinds = Array.isArray(body.kinds) ? body.kinds.map(String) : []
       this.logger?.info('RemoteGateway', '桥接页候选地址', { kinds: this.candidateKinds })
       this.sendJson(res, 200, { success: true })
@@ -292,7 +282,7 @@ class RemoteGatewayService {
     }
 
     if (method === 'POST' && url.pathname === '/bridge-fingerprint') {
-      const body = await this.readJson(req)
+      const body = await readJson(req)
       this.setDtlsFingerprint(String(body.fingerprint || ''))
       this.logger?.info('RemoteGateway', '桥接页上报 DTLS 指纹', { hasFingerprint: Boolean(body.fingerprint) })
       this.sendJson(res, 200, { success: true })
@@ -311,11 +301,11 @@ class RemoteGatewayService {
     let rpcMethod = ''
     let params: unknown[] = []
     try {
-      const body = await this.readJson(req)
+      const body = await readJson(req)
       rpcMethod = String(body.method || '')
       params = Array.isArray(body.params) ? body.params : []
     } catch (e) {
-      this.sendJson(res, 400, { success: false, error: `请求体不是合法 JSON: ${String(e)}` })
+      this.sendJson(res, e instanceof BodyTooLarge ? 413 : 400, { success: false, error: `请求体不是合法 JSON: ${String(e)}` })
       return
     }
 
@@ -406,7 +396,7 @@ class RemoteGatewayService {
 
 export const remoteGatewayService = new RemoteGatewayService()
 
-/** 内置测试页：手机浏览器打开 http://<电脑IP>:<port>/?token=xxx 即可遥控 Agent。 */
+/** 内置测试页：手机浏览器打开 http://<电脑IP>:<port>/#token=xxx 即可遥控 Agent。 */
 const TEST_PAGE_HTML = `<!DOCTYPE html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
@@ -433,7 +423,8 @@ const TEST_PAGE_HTML = `<!DOCTYPE html>
   <button id="list" class="sec">会话列表</button>
 </div>
 <script>
-const token = new URLSearchParams(location.search).get('token') || ''
+const token = new URLSearchParams(location.hash.slice(1)).get('token') || ''
+history.replaceState(null, '', location.pathname)
 const out = document.getElementById('out')
 const statusEl = document.getElementById('status')
 const sendBtn = document.getElementById('send')
@@ -444,9 +435,9 @@ function append(text) { out.textContent += text; out.scrollTop = out.scrollHeigh
 function setStatus(text) { statusEl.textContent = text }
 
 async function rpc(method, params) {
-  const res = await fetch('/rpc?token=' + encodeURIComponent(token), {
+  const res = await fetch('/rpc', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ method, params })
   })
   return res
@@ -516,7 +507,7 @@ function handleEvent(event, data) {
   }
 }
 
-fetch('/status?token=' + encodeURIComponent(token)).then(r => r.json()).then(d => {
+fetch('/status', { headers: { Authorization: 'Bearer ' + token } }).then(r => r.json()).then(d => {
   setStatus(d.success ? '已连接（端口 ' + d.data.port + '）' : '连接失败：token 无效？')
 }).catch(() => setStatus('连接失败'))
 </script></body></html>
@@ -532,8 +523,9 @@ const BRIDGE_PAGE_HTML = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>密语远程桥</title></head><body>
 <pre id="log" style="font: 12px/1.5 monospace"></pre>
 <script>
-const q = new URLSearchParams(location.search)
+const q = new URLSearchParams(location.hash.slice(1))
 const token = q.get('token') || ''
+history.replaceState(null, '', location.pathname)
 const signalingUrl = q.get('signaling') || ''
 const room = q.get('room') || ''
 const ICE_SERVERS = [
@@ -588,9 +580,9 @@ function int16ToB64(samples) {
 }
 
 function rpcPost(method, payload) {
-  fetch('/rpc?token=' + encodeURIComponent(token), {
+  fetch('/rpc', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ method: method, params: [payload] })
   }).catch(() => {})
 }
@@ -752,9 +744,9 @@ function log(msg) {
 function reportConnected(connected) {
   if (reportedConnected === connected) return
   reportedConnected = connected
-  fetch('/bridge-status?token=' + encodeURIComponent(token), {
+  fetch('/bridge-status', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ connected }),
     keepalive: true
   }).catch(() => {})
@@ -793,9 +785,9 @@ function collectCandidate(line) {
 function reportCandidates() {
   const kinds = Array.from(candidateKinds)
   log('本机候选: ' + (kinds.join('、') || '无'))
-  fetch('/bridge-candidates?token=' + encodeURIComponent(token), {
+  fetch('/bridge-candidates', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ kinds })
   }).catch(() => {})
 }
@@ -887,9 +879,9 @@ async function initCert() {
   localCert = await loadOrCreateCert()
   const fingerprint = await certFingerprint(localCert)
   log('DTLS 指纹: ' + fingerprint)
-  await fetch('/bridge-fingerprint?token=' + encodeURIComponent(token), {
+  await fetch('/bridge-fingerprint', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ fingerprint })
   }).catch(() => {})
 }
@@ -1059,9 +1051,9 @@ function onFrameRaw(raw) {
 
 async function handleHello(frame) {
   try {
-    const res = await fetch('/device-auth?token=' + encodeURIComponent(token), {
+    const res = await fetch('/device-auth', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: frame.deviceToken || '', name: frame.deviceName || '', version: frame.deviceVersion || '' })
     })
     const data = await res.json()
@@ -1082,9 +1074,9 @@ async function handleReq(frame) {
     : ''
   if (voiceCallId) voiceCallStart(voiceCallId)
   try {
-    const res = await fetch('/rpc?token=' + encodeURIComponent(token), {
+    const res = await fetch('/rpc', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ method: frame.method, params: frame.params || [] }),
       signal: ctrl.signal
     })

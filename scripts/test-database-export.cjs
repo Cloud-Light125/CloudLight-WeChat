@@ -13,7 +13,7 @@ function loadDatabaseExportService(repoRoot) {
     absWorkingDir: repoRoot,
     bundle: true,
     entryPoints: [entry],
-    external: ['better-sqlite3', 'electron'],
+    external: ['better-sqlite3', 'electron', 'koffi', '@primno/dpapi'],
     format: 'cjs',
     logLevel: 'silent',
     platform: 'node',

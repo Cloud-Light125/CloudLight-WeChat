@@ -45,23 +45,27 @@ assert.equal(
   'official OpenAI Responses calls should include promptCacheKey',
 )
 
-assert.equal(
-  (buildProviderOptions({
-    ...officialOpenAIInput,
-    providerConfig: { ...officialOpenAIInput.providerConfig, name: 'custom' },
-  }, 'cache-key')?.openai as any)?.promptCacheKey,
-  undefined,
-  'custom Responses endpoints must not receive OpenAI promptCacheKey',
-)
+// Responses relays forward the key, but only the official endpoint enables storage.
+const relay = buildProviderOptions({
+  ...officialOpenAIInput,
+  providerConfig: { ...officialOpenAIInput.providerConfig, name: 'custom', baseURL: 'https://relay.example/v1' },
+}, 'cache-key')?.openai
+assert.equal(relay?.promptCacheKey, 'cache-key')
+assert.equal(relay?.store, false)
+assert.equal(relay?.promptCacheRetention, undefined)
+assert.equal(buildProviderOptions(officialOpenAIInput, 'cache-key')?.openai?.store, true)
 
-assert.equal(
-  buildProviderOptions({
+function compatible(name: string, baseURL: string) {
+  return buildProviderOptions({
     ...officialOpenAIInput,
-    providerConfig: { ...officialOpenAIInput.providerConfig, providerKind: 'openai-compatible', name: 'deepseek', baseURL: 'https://api.deepseek.com' },
-  }, 'cache-key'),
-  undefined,
-  'OpenAI-compatible providers without other OpenAI options should not receive private cache params',
-)
+    providerConfig: { ...officialOpenAIInput.providerConfig, providerKind: 'openai-compatible', name, baseURL },
+  }, 'cache-key')
+}
+const deepseek = compatible('deepseek', 'https://api.deepseek.com')
+assert.equal(deepseek?.openai?.prompt_cache_key, 'cache-key')
+assert.equal(deepseek?.deepseek?.prompt_cache_key, 'cache-key')
+assert.equal(deepseek?.openai?.promptCacheKey, undefined)
+assert.equal(compatible('nvidia', 'https://integrate.api.nvidia.com/v1')?.openai?.prompt_cache_key, undefined)
 
 const toolSet: ToolSet = {
   search_messages: tool({ inputSchema: z.object({}), description: 'stable tool' }),

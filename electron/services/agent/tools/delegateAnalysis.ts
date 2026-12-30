@@ -209,7 +209,7 @@ export function createDelegateAnalysis(opts: {
               const runtimeContext = buildToolRuntimeContext(steps)
               return {
                 messages: compactMessages(messages),
-                runtimeContext,
+                runtimeContext: { ...runtimeContext },
                 toolsContext: { query_sql: runtimeContext } as any,
               }
             },

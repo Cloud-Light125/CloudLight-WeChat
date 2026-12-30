@@ -1,0 +1,15 @@
+#!/bin/bash
+set -eu
+[[ "$wizard_port" =~ ^[1-9][0-9]{3,4}$ ]] && (( wizard_port >= 1024 && wizard_port <= 65535 )) || exit 1
+[[ "$wizard_setup" =~ ^[a-zA-Z0-9]{16,64}$ ]] || exit 1
+umask 077
+base="${TRIM_PKGVAR:?}/data"
+[[ ! -L "$base" ]] || exit 1
+mkdir -p "$base"
+if [[ $EUID == 0 ]]; then chown "$TRIM_UID:$TRIM_GID" "$base"; fi
+if [[ ! -e "$base/archive.db" && ! -e "$base/setup-token" ]]; then
+  (set -C; printf '%s' "$wizard_setup" > "$base/setup-token")
+  if [[ $EUID == 0 ]]; then chown "$TRIM_UID:$TRIM_GID" "$base/setup-token"; fi
+fi
+printf '%s\n' "$wizard_port" > "${TRIM_PKGETC:?}/installation"
+exec bash "${TRIM_APPDEST:?}/configure.sh"

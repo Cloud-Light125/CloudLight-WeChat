@@ -1,3 +1,5 @@
+import { initializePrivateStorage } from './services/privateStorage'
+import { safeStorage } from 'electron'
 import { app, BrowserWindow, protocol, type Tray } from 'electron'
 import { randomBytes } from 'crypto'
 import { constants as fsConstants, copyFileSync, existsSync, mkdirSync } from 'fs'
@@ -129,16 +131,14 @@ protocol.registerSchemesAsPrivileged([
     privileges: {
       secure: true,
       supportFetchAPI: true,
-      stream: true,
-      bypassCSP: true
+      stream: true
     }
   },
   {
     scheme: 'local-image',
     privileges: {
       secure: true,
-      supportFetchAPI: true,
-      bypassCSP: true
+      supportFetchAPI: true
     }
   },
   {
@@ -260,16 +260,6 @@ if (!gotSingleInstanceLock) {
   })
 }
 
-app.on('certificate-error', (event, webContents, url, error, certificate, callback) => {
-  // 只对微信域名忽略证书错误
-  if (url.includes('weixin.qq.com') || url.includes('wechat.com')) {
-    event.preventDefault()
-    callback(true)
-  } else {
-    callback(false)
-  }
-})
-
 if (gotSingleInstanceLock) {
   app.whenReady().then(async () => {
     markStartupMilestone('startup:app-ready', {
@@ -284,6 +274,8 @@ if (gotSingleInstanceLock) {
       markStartupMilestone('startup:config-service-create-done')
     }
 
+    initializePrivateStorage(safeStorage)
+    configService.protectPrivateSettings()
     ctx.getWindowManager().setDockIcon()
 
     if (!configService.get('mcpProxyToken')) {
@@ -303,7 +295,10 @@ if (gotSingleInstanceLock) {
 
     // 注册自定义协议用于加载本地视频
     markStartupMilestone('startup:local-protocols-register-start')
-    registerLocalProtocols()
+    registerLocalProtocols(() => [
+      configService?.getCacheBasePath(), configService?.get('dbPath'),
+      app.isPackaged ? join(process.resourcesPath, 'builtin-pets') : join(app.getAppPath(), 'public')
+    ])
     registerPluginProtocol()
     registerPluginNavigationGuard()
     markStartupMilestone('startup:local-protocols-register-done')

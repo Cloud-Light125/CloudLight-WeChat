@@ -1,4 +1,5 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedHandler'
+import { dialog } from 'electron'
 import type { MainProcessContext } from '../context'
 import { codeWorkspaceService } from '../../services/agent/codeWorkspaceService'
 
@@ -16,11 +17,11 @@ function parseWorkspaceRelativePath(value: unknown): string {
 export function registerAgentWorkspaceHandlers(ctx: MainProcessContext): void {
   codeWorkspaceService.setContext(ctx)
 
-  ipcMain.handle('agentWorkspace:selectWorkspace', async () => {
+  handleTrusted('agentWorkspace:selectWorkspace', async () => {
     return codeWorkspaceService.selectWorkspace()
   })
 
-  ipcMain.handle('agentWorkspace:clearWorkspace', async () => {
+  handleTrusted('agentWorkspace:clearWorkspace', async () => {
     try {
       const state = await codeWorkspaceService.clearWorkspace()
       return { success: true, state }
@@ -29,7 +30,7 @@ export function registerAgentWorkspaceHandlers(ctx: MainProcessContext): void {
     }
   })
 
-  ipcMain.handle('agentWorkspace:stopDevServer', async () => {
+  handleTrusted('agentWorkspace:stopDevServer', async () => {
     try {
       await codeWorkspaceService.ensureWorkspaceInitialized()
       const result = await codeWorkspaceService.handleToolCall({ method: 'stop_dev_server' })
@@ -39,7 +40,7 @@ export function registerAgentWorkspaceHandlers(ctx: MainProcessContext): void {
     }
   })
 
-  ipcMain.handle('agentWorkspace:getState', async () => {
+  handleTrusted('agentWorkspace:getState', async () => {
     try {
       await codeWorkspaceService.ensureWorkspaceInitialized()
       return { success: true, state: codeWorkspaceService.getState() }
@@ -48,17 +49,26 @@ export function registerAgentWorkspaceHandlers(ctx: MainProcessContext): void {
     }
   })
 
-  ipcMain.handle('agentWorkspace:setApprovalPolicy', async (_event, policy: unknown) => {
+  handleTrusted('agentWorkspace:setApprovalPolicy', async (_event, policy: unknown) => {
     try {
       const normalized = policy === 'risk-based' || policy === 'full-access' ? policy : 'on-request'
+      if (normalized !== 'on-request') {
+        const choice = await dialog.showMessageBox({
+          type: 'warning', buttons: ['取消', '更改权限'], defaultId: 0, cancelId: 0,
+          message: normalized === 'full-access' ? '允许助手无需逐次审批执行工具和工作区操作？' : '允许助手自动执行低风险操作？',
+          detail: '该设置会同时更改工具和代码工作区的审批策略。'
+        })
+        if (choice.response !== 1) return { success: false, error: '已取消更改' }
+      }
       const state = await codeWorkspaceService.setApprovalPolicy(normalized)
+      ctx.getConfigService()?.set('agentToolApprovalPolicy', normalized)
       return { success: true, state }
     } catch (error: any) {
       return { success: false, error: error?.message || String(error) }
     }
   })
 
-  ipcMain.handle('agentWorkspace:listFiles', async (_event, payload: unknown) => {
+  handleTrusted('agentWorkspace:listFiles', async (_event, payload: unknown) => {
     try {
       return await codeWorkspaceService.listFilesForUi(payload && typeof payload === 'object' ? payload as Record<string, unknown> : {})
     } catch (error: any) {
@@ -66,7 +76,7 @@ export function registerAgentWorkspaceHandlers(ctx: MainProcessContext): void {
     }
   })
 
-  ipcMain.handle('agentWorkspace:readFile', async (_event, payload: unknown) => {
+  handleTrusted('agentWorkspace:readFile', async (_event, payload: unknown) => {
     try {
       const path = parseWorkspaceRelativePath((payload as any)?.path)
       return await codeWorkspaceService.readFileForUi({ path })
@@ -75,7 +85,7 @@ export function registerAgentWorkspaceHandlers(ctx: MainProcessContext): void {
     }
   })
 
-  ipcMain.handle('agentWorkspace:writeFile', async (_event, payload: unknown) => {
+  handleTrusted('agentWorkspace:writeFile', async (_event, payload: unknown) => {
     try {
       const path = parseWorkspaceRelativePath((payload as any)?.path)
       const content = String((payload as any)?.content ?? '')
@@ -85,11 +95,11 @@ export function registerAgentWorkspaceHandlers(ctx: MainProcessContext): void {
     }
   })
 
-  ipcMain.handle('agentWorkspace:approve', async (_event, requestId: string) => {
+  handleTrusted('agentWorkspace:approve', async (_event, requestId: string) => {
     return { success: codeWorkspaceService.approve(String(requestId || '')) }
   })
 
-  ipcMain.handle('agentWorkspace:reject', async (_event, requestId: string) => {
+  handleTrusted('agentWorkspace:reject', async (_event, requestId: string) => {
     return { success: codeWorkspaceService.reject(String(requestId || '')) }
   })
 }

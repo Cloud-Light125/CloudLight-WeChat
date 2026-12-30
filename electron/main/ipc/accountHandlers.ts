@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedHandler'
 import type { MainProcessContext } from '../context'
 import { chatService } from '../../services/chatService'
 import { clearMessageDbScannerCache } from '../../services/messageDbScanner'
@@ -9,31 +9,31 @@ function clearStatsCaches(): void {
 }
 
 export function registerAccountHandlers(ctx: MainProcessContext): void {
-  ipcMain.handle('accounts:list', async () => {
+  handleTrusted('accounts:list', async () => {
     return ctx.getConfigService()?.listAccounts() || []
   })
 
-  ipcMain.handle('accounts:getActive', async () => {
+  handleTrusted('accounts:getActive', async () => {
     return ctx.getConfigService()?.getActiveAccount() || null
   })
 
-  ipcMain.handle('accounts:setActive', async (_, accountId: string) => {
+  handleTrusted('accounts:setActive', async (_, accountId: string) => {
     const result = ctx.getConfigService()?.setActiveAccount(accountId) || null
     clearStatsCaches()
     return result
   })
 
-  ipcMain.handle('accounts:save', async (_, profile: any) => {
+  handleTrusted('accounts:save', async (_, profile: any) => {
     const result = ctx.getConfigService()?.saveAccount(profile) || null
     clearStatsCaches()
     return result
   })
 
-  ipcMain.handle('accounts:update', async (_, accountId: string, patch: any) => {
+  handleTrusted('accounts:update', async (_, accountId: string, patch: any) => {
     return ctx.getConfigService()?.updateAccount(accountId, patch) || null
   })
 
-  ipcMain.handle('accounts:delete', async (_, accountId: string, deleteLocalData = false) => {
+  handleTrusted('accounts:delete', async (_, accountId: string, deleteLocalData = false) => {
     const configService = ctx.getConfigService()
     if (!configService) {
       return { success: false, error: '配置服务未初始化' }

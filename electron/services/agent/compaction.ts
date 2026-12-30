@@ -72,7 +72,7 @@ export function sanitizeModelMessageToolPairs(messages: ModelMessage[]): ModelMe
 
   const sanitized = messages
     .map((message) => sanitizeMessageToolPairs(message, calls, results))
-    .filter((message): message is ModelMessage => Boolean(message) && !isEmptyMessage(message))
+    .filter((message): message is ModelMessage => message !== null && !isEmptyMessage(message))
 
   if (sanitized.length !== messages.length || hasToolPairPartDelta(messages, sanitized)) {
     warnToolPairSanitized(messages, sanitized)

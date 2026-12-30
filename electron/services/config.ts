@@ -1,3 +1,5 @@
+import { decodeShared, encodeShared, sharedSecrets } from './sharedStorage'
+import { privateSettings, seal, unseal } from './privateStorage'
 import Database from 'better-sqlite3'
 import path from 'path'
 import fs from 'fs'
@@ -68,7 +70,8 @@ interface ConfigSchema {
   sttLanguages: string[]
   sttModelType: 'int8' | 'float32'
   sttMode: 'cpu' | 'gpu' | 'online'  // STT 模式：CPU / GPU / 在线
-  whisperModelType: 'tiny' | 'base' | 'small' | 'medium'  // Whisper 模型类型
+  whisperModelType: import('./voiceTranscribeServiceWhisper').WhisperModelType
+  useWhisperGpu: boolean
   sttOnlineProvider: 'openai-compatible' | 'aliyun-qwen-asr' | 'qianwen-cloud' | 'volcano-doubao' | 'custom'
   sttOnlineApiKey: string
   sttOnlineBaseURL: string
@@ -369,6 +372,7 @@ const defaults: ConfigSchema = {
   sttModelType: 'int8',
   sttMode: 'cpu',  // 默认使用 CPU 模式
   whisperModelType: 'small',  // 默认使用 small 模型
+  useWhisperGpu: true,  // Preserve automatic acceleration when a CUDA runtime is installed.
   sttOnlineProvider: 'openai-compatible',
   sttOnlineApiKey: '',
   sttOnlineBaseURL: 'https://api.openai.com/v1',
@@ -566,9 +570,9 @@ export class ConfigService {
       try {
         const row = this.db.prepare("SELECT value FROM config WHERE key = 'imageGenConfig'").get() as { value: string } | undefined
         if (row) {
-          const cfg = JSON.parse(row.value || '{}') as { timeoutMs?: unknown }
+          const cfg = decodeShared('imageGenConfig', row.value) as { timeoutMs?: unknown }
           if (Number(cfg?.timeoutMs) === IMAGE_GEN_LEGACY_DEFAULT_TIMEOUT_MS) {
-            this.db.prepare("UPDATE config SET value = ? WHERE key = 'imageGenConfig'").run(JSON.stringify({
+            this.db.prepare("UPDATE config SET value = ? WHERE key = 'imageGenConfig'").run(encodeShared('imageGenConfig', {
               ...cfg,
               timeoutMs: IMAGE_GEN_DEFAULT_TIMEOUT_MS,
             }))
@@ -612,7 +616,7 @@ export class ConfigService {
             }
 
             this.db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)").run('aiCurrentProvider', JSON.stringify(oldProvider))
-            this.db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)").run('aiProviderConfigs', JSON.stringify(newConfigs))
+            this.db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)").run('aiProviderConfigs', encodeShared('aiProviderConfigs', newConfigs))
 
             // 删除旧配置
             this.db.prepare("DELETE FROM config WHERE key IN ('aiProvider', 'aiApiKey', 'aiModel')").run()
@@ -628,7 +632,7 @@ export class ConfigService {
       try {
         const aiConfigsRow = this.db.prepare("SELECT value FROM config WHERE key = 'aiProviderConfigs'").get() as { value: string } | undefined
         if (aiConfigsRow) {
-          const aiConfigs = JSON.parse(aiConfigsRow.value || '{}') as Record<string, any>
+          const aiConfigs = decodeShared('aiProviderConfigs', aiConfigsRow.value) as Record<string, any>
           let changed = false
 
           for (const providerId of Object.keys(aiConfigs)) {
@@ -641,7 +645,7 @@ export class ConfigService {
           }
 
           if (changed) {
-            this.db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)").run('aiProviderConfigs', JSON.stringify(aiConfigs))
+            this.db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)").run('aiProviderConfigs', encodeShared('aiProviderConfigs', aiConfigs))
             console.log('[Config] AI 提供商配置字段已迁移: baseUrl -> baseURL')
           }
         }
@@ -654,7 +658,7 @@ export class ConfigService {
         const currentProviderRow = this.db.prepare("SELECT value FROM config WHERE key = 'aiCurrentProvider'").get() as { value: string } | undefined
         const aiConfigsRow = this.db.prepare("SELECT value FROM config WHERE key = 'aiProviderConfigs'").get() as { value: string } | undefined
         const currentProvider = currentProviderRow ? JSON.parse(currentProviderRow.value || '""') : ''
-        const aiConfigs = aiConfigsRow ? JSON.parse(aiConfigsRow.value || '{}') : {}
+        const aiConfigs = aiConfigsRow ? decodeShared('aiProviderConfigs', aiConfigsRow.value) : {}
         const hasSavedAIConfig = Object.values(aiConfigs || {}).some((config: any) => (
           Boolean(config?.apiKey || config?.model || config?.baseURL || config?.baseUrl)
         ))
@@ -678,7 +682,7 @@ export class ConfigService {
 
     const row = this.db.prepare('SELECT value FROM config WHERE key = ?').get(key) as { value: string } | undefined
     if (row) {
-      return JSON.parse(row.value)
+      return privateSettings.has(key) ? unseal(row.value) : decodeShared(key, row.value)
     }
 
     return defaults[key]
@@ -688,7 +692,30 @@ export class ConfigService {
     if (!this.db) return
     this.db.prepare(`
       INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)
-    `).run(key, JSON.stringify(value))
+    `).run(key, privateSettings.has(key) ? seal(value) : encodeShared(key, value))
+  }
+
+  protectPrivateSettings(): void {
+    if (!this.db) return
+    const read = this.db.prepare('SELECT value FROM config WHERE key = ?')
+    const update = this.db.prepare('UPDATE config SET value = ? WHERE key = ? AND value = ?')
+    const keys = process.platform === 'win32' ? [...privateSettings, ...sharedSecrets] : [...privateSettings]
+    const migrate = this.db.transaction(() => {
+      for (const key of keys) {
+        const row = read.get(key) as { value: string } | undefined
+        if (!row) continue
+        const value = JSON.parse(row.value)
+        if (!value || (Array.isArray(value) && !value.length)) continue
+        const mainOnly = privateSettings.has(key)
+        if (mainOnly ? value.encryptedV1 : value.dpapiV1) continue
+        const encoded = mainOnly ? seal(value) : encodeShared(key, value)
+        // Confirm the current user can open each value before replacing legacy rows.
+        const verified = mainOnly ? unseal(encoded) : decodeShared(key, encoded)
+        if (JSON.stringify(verified) !== JSON.stringify(value)) throw new Error('凭据迁移校验失败')
+        update.run(encoded, key, row.value)
+      }
+    })
+    migrate.immediate()
   }
 
   private createAccountId(): string {
@@ -982,6 +1009,7 @@ export class ConfigService {
 
       return this.getStoredValue(key)
     } catch (e) {
+      if (privateSettings.has(key) || sharedSecrets.has(key)) throw e
       console.error(`获取配置 ${key} 失败:`, e)
       return defaults[key]
     }
@@ -1002,6 +1030,7 @@ export class ConfigService {
 
       this.setStoredValue(key, value)
     } catch (e) {
+      if (privateSettings.has(key) || sharedSecrets.has(key)) throw e
       console.error(`设置配置 ${key} 失败:`, e)
     }
   }
@@ -1014,8 +1043,8 @@ export class ConfigService {
       const rows = this.db.prepare('SELECT key, value FROM config').all() as { key: string; value: string }[]
       const result = { ...defaults }
       for (const row of rows) {
-        if (row.key in defaults) {
-          (result as any)[row.key] = JSON.parse(row.value)
+        if (row.key in defaults && !privateSettings.has(row.key)) {
+          (result as any)[row.key] = decodeShared(row.key, row.value)
         }
       }
       const active = this.getActiveAccount()
